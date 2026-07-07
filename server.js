@@ -892,7 +892,14 @@ function serveStatic(res, staticDir, pathname) {
       return;
     }
     const ext = path.extname(resolved).toLowerCase();
-    res.writeHead(200, { "Content-Type": MIME_TYPES[ext] || "application/octet-stream" });
+    res.writeHead(200, {
+      "Content-Type": MIME_TYPES[ext] || "application/octet-stream",
+      // Ohne Cache-Header raten Browser die Gültigkeit (heuristisches Caching)
+      // und liefern nach einem Deploy tagelang alte JS/CSS-Dateien aus.
+      // no-cache = darf gespeichert werden, muss aber vor jeder Nutzung beim
+      // Server nachfragen. Die Dateien sind klein, Korrektheit geht vor.
+      "Cache-Control": "no-cache",
+    });
     res.end(content);
   });
 }

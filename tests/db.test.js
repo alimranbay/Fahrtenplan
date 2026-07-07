@@ -108,7 +108,7 @@ test("Zustand übersteht einen simulierten Neuladen (save → neue App → load)
   const second = createApp();
   second.storage.setItem(second.ctx.STORAGE_KEY, savedJson);
   assert.equal(second.ctx.loadFromStorage(), true);
-  assert.equal(second.ctx.state.people.length, 7);
+  assert.equal(second.ctx.state.people.length, 8);
   assert.equal(second.ctx.state.cars.length, 3);
 });
 

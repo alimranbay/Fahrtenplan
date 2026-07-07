@@ -40,18 +40,37 @@ function setPersonFilter(text) {
   renderPersonList();
 }
 
-/** Aktualisiert die beiden Fahrzeug-Auswahlfelder (Hin/Rück) im Personenformular. */
+/**
+ * Aktualisiert die beiden Fahrzeug-Auswahlfelder (Hin/Rück) im Personenformular.
+ * Nicht passende Autos (falscher Fahrttag, zeitlich ausserhalb, voll) bleiben
+ * sichtbar, sind aber deaktiviert und nennen den Grund. Massgeblich sind die
+ * aktuell im Formular eingetragenen Reisedaten.
+ */
 function renderCarDropdowns() {
-  const options =
-    '<option value="">– automatisch –</option>' +
-    sortedByName(state.cars)
-      .map((car) => `<option value="${car.id}">${escapeHtml(car.name)}</option>`)
-      .join("");
-  for (const id of ["#personCarHinSelect", "#personCarRueckSelect"]) {
+  const formPerson = {
+    id: "",
+    travelFrom: (byId("#personFromInput") || {}).value || "",
+    travelTo:   (byId("#personToInput")   || {}).value || "",
+  };
+  const selects = [
+    { id: "#personCarHinSelect",   legKey: "hin" },
+    { id: "#personCarRueckSelect", legKey: "rueck" },
+  ];
+  for (const { id, legKey } of selects) {
     const select = byId(id);
     if (!select) continue;
     const previousValue = select.value;
-    select.innerHTML = options;
+    select.innerHTML =
+      '<option value="">– automatisch –</option>' +
+      sortedByName(state.cars)
+        .map((car) => {
+          const reason = carLegDisableReason(car, legKey, formPerson);
+          // Die aktuell gewählte Zuteilung bleibt wählbar (sonst liesse sich
+          // ein bestehender Eintrag beim Bearbeiten nicht mehr speichern).
+          const disabled = reason && car.id !== previousValue;
+          return `<option value="${car.id}" ${disabled ? "disabled" : ""}>${escapeHtml(car.name)}${reason ? ` (${reason})` : ""}</option>`;
+        })
+        .join("");
     select.value = previousValue;
   }
 }
@@ -205,8 +224,8 @@ function renderPersonList() {
         const unpin = pinned
           ? `<button class="mini-button" onclick="unpinPersonLeg('${person.id}', '${leg.key}')">lösen</button>`
           : "";
-        const badFit = car && !personLegFitsCar(person, car, leg.key)
-          ? ` <span class="fit-warn" title="Der ${leg.label}-Tag von ${escapeHtml(person.name)} liegt ausserhalb des Zeitfensters von ${escapeHtml(car.name)}.">⚠ passt zeitlich nicht</span>`
+        const badFit = car && !personLegDateMatch(person, car, leg.key)
+          ? ` <span class="fit-warn" title="Der ${leg.label}-Tag von ${escapeHtml(person.name)} passt nicht zum Fahrttag von ${escapeHtml(car.name)} – das Auto fährt je Richtung nur einmal.">⚠ passt zeitlich nicht</span>`
           : "";
         return `<div class="meta" style="display:flex;align-items:center;gap:6px">
             <span title="${leg.label}">${leg.arrow} ${leg.short}</span>${chip}${pinned ? " 📌" : ""}${badFit}${unpin}
@@ -415,7 +434,7 @@ function buildLane(car, colorIndex, msToPercent, tickWidthPercent) {
       const leftPct    = hasDate ? msToPercent(dateMs) : 2;
       // Genau ein Tag breit: bis zur Tages-Linie des Folgetags.
       const widthPct   = hasDate ? Math.max(2, msToPercent(dateMs + MILLISECONDS_PER_DAY) - msToPercent(dateMs)) : 12;
-      const doesNotFit = !isDriver && !personLegFitsCar(person, car, leg.key);
+      const doesNotFit = !isDriver && !personLegDateMatch(person, car, leg.key);
       const dayIso     = leg.key === "rueck" ? person.travelTo : person.travelFrom;
       const label      = isDriver ? `Fahrer:in ${leg.short}` : leg.label;
       const arrow      = isDriver ? `🚗${leg.arrow}` : leg.arrow;
@@ -536,9 +555,9 @@ function renderUnassignedBar() {
     .map(({ person, leg }) => {
       const carOptions = sortedByName(state.cars)
         .map((car) => {
-          const fits = personFitsCarWindow(person, car);
-          return `<option value="${car.id}" ${fits ? "" : "disabled"}>
-            ${escapeHtml(car.name)}${fits ? "" : " (passt nicht)"}
+          const reason = carLegDisableReason(car, leg.key, person);
+          return `<option value="${car.id}" ${reason ? "disabled" : ""}>
+            ${escapeHtml(car.name)}${reason ? ` (${reason})` : ""}
           </option>`;
         })
         .join("");

@@ -123,6 +123,12 @@ header .toolbar-actions .toolbar-button { width: 100%; text-align: left }
 main { display: grid; grid-template-columns: 320px 1fr; height: calc(100% - 59px) }
 
 @media (max-width: 860px) {
+  /* Auf dem Handy scrollt die ganze Seite: body muss mit dem Inhalt
+     mitwachsen. Bliebe er bei height: 100% (eine Bildschirmhöhe), wäre er
+     die zu kleine Box für die klebende Kopfzeile – sticky hält ein Element
+     nur innerhalb der Box seines Elternteils; beim Scrollen darüber hinaus
+     würde die Kopfzeile oben hinausgeschoben. */
+  html, body { height: auto; min-height: 100% }
   main  { grid-template-columns: 1fr; height: auto }
   aside { border-right: none; border-bottom: 1px solid var(--line) }
   .lists-toggle { display: inline-flex }
@@ -162,6 +168,17 @@ aside { border-right: 1px solid var(--line); overflow-y: auto; background: var(-
 
 .pane        { padding: 16px; display: none }
 .pane.active { display: block }
+
+/* Auf dem Handy scrollt die ganze Seite, nicht die Seitenleiste. Mit
+   overflow-y: auto wäre die Seitenleiste der Bezugsrahmen für position:
+   sticky – und da sie selbst nie scrollt, würde die Tab-Leiste nie kleben.
+   Steht bewusst NACH der aside-Grundregel oben (gleiche Spezifität). */
+@media (max-width: 860px) {
+  aside { overflow: visible }
+  /* Die Tab-Leiste klebt beim Scrollen unterhalb der (ebenfalls klebenden)
+     Kopfzeile; --header-h wird in main.js gemessen. */
+  .tabs { top: var(--header-h, 52px) }
+}
 .pane h2 {
   font-size: 12px;
   text-transform: uppercase;

@@ -182,12 +182,27 @@ test("autoAssignPeople teilt alle passenden Personen zu", () => {
   const { ctx } = createApp();
   ctx.setAdminMode(true);
   ctx.state.cars = [car({ id: "c1", totalSeats: 5, availableFrom: "2026-07-10", availableTo: "2026-07-20" })];
+  // Gleiche Reisetage: das Auto fährt je Richtung nur einmal.
+  ctx.state.people = [
+    person({ id: "a", travelFrom: "2026-07-11", travelTo: "2026-07-14" }),
+    person({ id: "b", travelFrom: "2026-07-11", travelTo: "2026-07-14" }),
+  ];
+  ctx.autoAssignPeople();
+  assert.ok(ctx.state.people.every((p) => p.carIdHin === "c1" && p.carIdRueck === "c1"));
+});
+
+test("autoAssignPeople trennt Personen mit anderem Fahrttag (Auto fährt nur einmal)", () => {
+  const { ctx } = createApp();
+  ctx.setAdminMode(true);
+  ctx.state.cars = [car({ id: "c1", totalSeats: 5, availableFrom: "2026-07-10", availableTo: "2026-07-20" })];
   ctx.state.people = [
     person({ id: "a", travelFrom: "2026-07-11", travelTo: "2026-07-12" }),
     person({ id: "b", travelFrom: "2026-07-13", travelTo: "2026-07-14" }),
   ];
   ctx.autoAssignPeople();
-  assert.ok(ctx.state.people.every((p) => p.carIdHin === "c1" && p.carIdRueck === "c1"));
+  // Die erste Person fixiert den Fahrttag des Autos; die zweite passt nicht mehr.
+  assert.equal(ctx.state.people[0].carIdHin, "c1");
+  assert.equal(ctx.state.people[1].carIdHin, null);
 });
 
 test("autoAssignPeople ist ohne Admin-Modus blockiert", () => {
@@ -373,4 +388,108 @@ test("carsWithDriverConflict ist case-insensitive und beachtet Fensterüberlappu
   ];
   const conflicts2 = ctx.carsWithDriverConflict();
   assert.equal(conflicts2.size, 0);
+});
+
+// ---------------------------------------------------------------------
+//  Effektiver Fahrttag (Autos fahren je Richtung genau einmal)
+// ---------------------------------------------------------------------
+
+test("effectiveTravelDate: Fahrer:in bestimmt den Fahrttag", () => {
+  const { ctx } = createApp();
+  ctx.state.people = [person({ id: "d", name: "Dora", travelFrom: "2026-07-12", travelTo: "2026-07-18", canDrive: true })];
+  ctx.state.cars = [car({ id: "c1", driver: "Dora" })];
+  assert.equal(ctx.effectiveTravelDate(ctx.state.cars[0], "hin"), "2026-07-12");
+  assert.equal(ctx.effectiveTravelDate(ctx.state.cars[0], "rueck"), "2026-07-18");
+});
+
+test("effectiveTravelDate: ohne Fahrer:in zählt die Mehrheit der Mitfahrer:innen", () => {
+  const { ctx } = createApp();
+  ctx.state.cars = [car({ id: "c1" })];
+  ctx.state.people = [
+    person({ id: "a", carIdHin: "c1", travelFrom: "2026-07-16" }),
+    person({ id: "b", carIdHin: "c1", travelFrom: "2026-07-16" }),
+    person({ id: "c", carIdHin: "c1", travelFrom: "2026-07-18" }),
+  ];
+  assert.equal(ctx.effectiveTravelDate(ctx.state.cars[0], "hin"), "2026-07-16");
+});
+
+test("effectiveTravelDate: Gleichstand → frühester Tag; excludePersonId zählt nicht mit", () => {
+  const { ctx } = createApp();
+  ctx.state.cars = [car({ id: "c1" })];
+  ctx.state.people = [
+    person({ id: "a", carIdHin: "c1", travelFrom: "2026-07-18" }),
+    person({ id: "b", carIdHin: "c1", travelFrom: "2026-07-16" }),
+  ];
+  assert.equal(ctx.effectiveTravelDate(ctx.state.cars[0], "hin"), "2026-07-16");
+  // Ohne b's Stimme bleibt nur der 18.
+  assert.equal(ctx.effectiveTravelDate(ctx.state.cars[0], "hin", "b"), "2026-07-18");
+});
+
+test("effectiveTravelDate: ohne Fahrer:in und Mitfahrer:innen null", () => {
+  const { ctx } = createApp();
+  ctx.state.cars = [car({ id: "c1" })];
+  ctx.state.people = [];
+  assert.equal(ctx.effectiveTravelDate(ctx.state.cars[0], "hin"), null);
+});
+
+test("personLegDateMatch: exakter Fahrttag nötig, sobald er feststeht", () => {
+  const { ctx } = createApp();
+  ctx.state.people = [person({ id: "d", name: "Dora", travelFrom: "2026-07-12", travelTo: "2026-07-18", canDrive: true })];
+  ctx.state.cars = [car({ id: "c1", driver: "Dora" })];
+  const c = ctx.state.cars[0];
+  assert.ok(ctx.personLegDateMatch(person({ travelFrom: "2026-07-12" }), c, "hin"));
+  assert.equal(ctx.personLegDateMatch(person({ travelFrom: "2026-07-13" }), c, "hin"), false);
+  assert.equal(ctx.personLegDateMatch(person({ travelTo: "2026-07-17" }), c, "rueck"), false);
+});
+
+test("personLegDateMatch: ohne festen Fahrttag greift die Fensterprüfung", () => {
+  const { ctx } = createApp();
+  ctx.state.cars = [car({ id: "c1", availableFrom: "2026-07-10", availableTo: "2026-07-20" })];
+  ctx.state.people = [];
+  const c = ctx.state.cars[0];
+  assert.ok(ctx.personLegDateMatch(person({ travelFrom: "2026-07-15" }), c, "hin"));
+  assert.equal(ctx.personLegDateMatch(person({ travelFrom: "2026-07-25", travelTo: "2026-07-26" }), c, "hin"), false);
+});
+
+test("carLegDisableReason: falscher Fahrttag, Fenster, voll", () => {
+  const { ctx } = createApp();
+  ctx.state.people = [person({ id: "d", name: "Dora", travelFrom: "2026-07-12", travelTo: "2026-07-18", canDrive: true })];
+  ctx.state.cars = [car({ id: "c1", driver: "Dora", totalSeats: 1 })];
+  const c = ctx.state.cars[0];
+  // Anderer Reisetag als der Fahrttag:
+  assert.equal(ctx.carLegDisableReason(c, "hin", person({ travelFrom: "2026-07-13" })), "fährt am 12.07.");
+  // Passender Tag, aber voll (1 Sitz = Fahrer:in):
+  assert.equal(ctx.carLegDisableReason(c, "hin", person({ travelFrom: "2026-07-12" })), "voll");
+  // Ohne festen Fahrttag: Fensterprüfung.
+  ctx.state.cars = [car({ id: "c2", availableFrom: "2026-07-10", availableTo: "2026-07-11" })];
+  assert.equal(ctx.carLegDisableReason(ctx.state.cars[0], "hin", person({ travelFrom: "2026-07-15" })), "passt zeitlich nicht");
+});
+
+test("carEditWarnings warnt, wenn die Fahrer:in ausserhalb des Fahrzeugfensters reist", () => {
+  const { ctx } = createApp();
+  ctx.state.people = [person({ id: "d", name: "Dora", travelFrom: "2026-07-08", travelTo: "2026-07-18", canDrive: true })];
+  ctx.state.cars = [car({ id: "c1", driver: "Dora", availableFrom: "2026-07-10", availableTo: "2026-07-20" })];
+  const warning = ctx.carEditWarnings(ctx.state.cars[0]);
+  assert.ok(warning && warning.includes("ausserhalb des Verfügbarkeitsfensters"));
+});
+
+test("collectPlanProblems meldet date-mismatch mit beiden Fahrttagen", () => {
+  const { ctx } = createApp();
+  ctx.state.people = [
+    person({ id: "d", name: "Dora", travelFrom: "2026-07-12", travelTo: "2026-07-18", canDrive: true }),
+    person({ id: "a", name: "Anna", travelFrom: "2026-07-14", travelTo: "2026-07-18", carIdHin: "c1" }),
+  ];
+  ctx.state.cars = [car({ id: "c1", name: "Bus", driver: "Dora" })];
+  const problems = ctx.collectPlanProblems();
+  const mismatch = problems.find((p) => p.type === "date-mismatch");
+  assert.ok(mismatch, "date-mismatch erwartet");
+  assert.ok(mismatch.message.includes("14.07.") && mismatch.message.includes("12.07."));
+});
+
+test("collectPlanProblems meldet car-window-violated, wenn der Fahrttag ausserhalb liegt", () => {
+  const { ctx } = createApp();
+  ctx.state.people = [person({ id: "d", name: "Dora", travelFrom: "2026-07-08", travelTo: "2026-07-15", canDrive: true })];
+  ctx.state.cars = [car({ id: "c1", driver: "Dora", availableFrom: "2026-07-10", availableTo: "2026-07-20" })];
+  const problems = ctx.collectPlanProblems();
+  assert.ok(problems.some((p) => p.type === "car-window-violated" && p.legKey === "hin"));
 });

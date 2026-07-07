@@ -358,12 +358,20 @@ function assignPersonToCarLeg(personId, legKey, carId) {
     return showToast(`${car.name} ist auf der ${leg.label} voll`, true);
   }
 
+  // VOR dem Eintragen prüfen: Sobald die Person zugeteilt ist, würde ihr
+  // eigener Reisetag den Mehrheits-Fahrttag des Autos mitbestimmen.
+  const matchesDate = personLegDateMatch(person, car, leg.key);
+  const effective   = effectiveTravelDate(car, leg.key, person.id);
+
   person[leg.carField] = carId;
   person[leg.pinField] = true;
   commit();
-  if (!personLegFitsCar(person, car, leg.key)) {
+  if (!matchesDate) {
+    const personDay = leg.key === "rueck" ? person.travelTo : person.travelFrom;
     showToast(
-      `⚠ ${person.name} passt zeitlich nicht zu ${car.name} (${leg.label}) – trotzdem zugeteilt`,
+      effective
+        ? `⚠ ${person.name} reist am ${formatShortDate(personDay)}, ${car.name} fährt die ${leg.label} aber am ${formatShortDate(effective)} – trotzdem zugeteilt`
+        : `⚠ ${person.name} passt zeitlich nicht zu ${car.name} (${leg.label}) – trotzdem zugeteilt`,
       true
     );
   } else {
@@ -601,6 +609,11 @@ function copyHinToRueck() {
 
     const car = state.cars.find((c) => c.id === person.carIdHin);
     if (!car) continue;
+    // Autos fahren die Rückfahrt genau einmal: falscher Fahrttag → überspringen.
+    if (!personLegDateMatch(person, car, "rueck")) {
+      skipped++;
+      continue;
+    }
     const assigned = carPassengers(car, "carIdRueck").filter((p) => p.id !== person.id);
     if (wouldExceedCapacity(car, "rueck", assigned, person)) {
       skipped++;
@@ -617,7 +630,7 @@ function copyHinToRueck() {
   commit();
   showToast(
     skipped
-      ? `${copied} Rückfahrten übernommen, ${skipped} ohne Platz`
+      ? `${copied} Rückfahrten übernommen, ${skipped} übersprungen (voll oder anderer Fahrttag)`
       : `${copied} Rückfahrten von der Hinfahrt übernommen`,
     skipped > 0
   );

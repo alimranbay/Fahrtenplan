@@ -24,6 +24,31 @@ byId("#btnCancelCarEdit").onclick    = cancelCarEdit;
 byId("#btnResetIdentities").onclick  = resetIdentityAssignments;
 byId("#btnCancelPersonEdit").onclick = cancelPersonEdit;
 
+// Die Auto-Dropdowns hängen von den Reisedaten im Formular ab
+// (Fahrttag-Prüfung): bei Datumsänderung neu aufbauen.
+byId("#personFromInput").oninput = renderCarDropdowns;
+byId("#personToInput").oninput   = renderCarDropdowns;
+
+// Kopfzeilen-Höhe als CSS-Variable bereitstellen: Die Tab-Leiste klebt auf
+// dem Handy direkt darunter (siehe .tabs im CSS). Die Höhe ist variabel,
+// weil die Kopfzeile je nach Breite umbricht.
+(function trackHeaderHeight() {
+  const header = document.querySelector("header");
+  if (!header) return;
+  const update = () =>
+    document.documentElement.style.setProperty("--header-h", header.offsetHeight + "px");
+  update();
+  // ResizeObserver misst das Element selbst: erfasst auch Höhenänderungen
+  // ohne Fenster-Resize (z.B. Umbruch nach dem Laden der Schriften).
+  if (typeof ResizeObserver === "function") {
+    // border-box beobachten – gemessen wird offsetHeight (ebenfalls Border-Box);
+    // die Standard-Content-Box würde z.B. Padding-Änderungen verpassen.
+    new ResizeObserver(update).observe(header, { box: "border-box" });
+  } else {
+    window.addEventListener("resize", update);
+  }
+})();
+
 // ---------- Besitz-Token (Cookie) ----------
 // Jeder Browser erhält ein zufälliges, langlebiges Token. Damit lassen sich
 // selbst angelegte Einträge später wiedererkennen und bearbeiten/löschen –

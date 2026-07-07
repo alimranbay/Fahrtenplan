@@ -110,6 +110,91 @@ function personLegFitsCar(person, car, legKey) {
 }
 
 /**
+ * Das effektive Reisedatum eines Fahrzeugs für eine Richtung. Autos fahren je
+ * Richtung genau EINMAL: massgeblich ist der Reisetag der Fahrer:in (Hin =
+ * ihre Anreise, Rück = ihre Abreise). Ohne Fahrer:in gilt der häufigste
+ * Reisetag der bereits zugeteilten Mitfahrer:innen (Gleichstand → frühester
+ * Tag). Gibt es weder Fahrer:in noch datierte Mitfahrer:innen, ist der
+ * Fahrttag noch offen (null).
+ * @param {Car}    car
+ * @param {string} legKey  "hin" oder "rueck"
+ * @param {string} [excludePersonId]  Diese Person nicht mitzählen – wichtig,
+ *   wenn geprüft wird, ob GENAU SIE zum Auto passt (sonst stimmt sie über
+ *   ihren eigenen Fahrttag mit ab).
+ * @returns {string | null}  ISO-Datum oder null
+ */
+function effectiveTravelDate(car, legKey, excludePersonId) {
+  const dateField = legKey === "rueck" ? "travelTo" : "travelFrom";
+  const legField  = legKey === "rueck" ? "carIdRueck" : "carIdHin";
+
+  const driver = (car.driver || "").trim() ? findPersonByName(car.driver) : null;
+  if (driver && driver[dateField]) return driver[dateField];
+
+  /** @type {Map<string, number>} */
+  const votes = new Map(); // ISO-Datum → Anzahl Mitfahrer:innen mit diesem Fahrttag
+  for (const person of carPassengers(car, legField)) {
+    if (driver && person.id === driver.id) continue;
+    if (excludePersonId && person.id === excludePersonId) continue;
+    const iso = person[dateField];
+    if (!iso) continue;
+    votes.set(iso, (votes.get(iso) || 0) + 1);
+  }
+
+  let best = null;
+  let bestCount = 0;
+  for (const [iso, count] of votes) {
+    if (count > bestCount || (count === bestCount && best !== null && iso < best)) {
+      best = iso;
+      bestCount = count;
+    }
+  }
+  return best;
+}
+
+/**
+ * Passt der Fahrttag der Person exakt zum effektiven Fahrttag des Autos?
+ * Steht der Fahrttag des Autos noch nicht fest, greift die weichere
+ * Fensterprüfung (`personLegFitsCar`). Fehlt der Person das eigene Datum,
+ * blockieren wir nicht (true) – bestehende Konvention.
+ * @param {Person} person
+ * @param {Car}    car
+ * @param {string} legKey  "hin" oder "rueck"
+ * @returns {boolean}
+ */
+function personLegDateMatch(person, car, legKey) {
+  const effective = effectiveTravelDate(car, legKey, person.id);
+  if (!effective) return personLegFitsCar(person, car, legKey);
+  const personMs = legTravelMs(person, legKey);
+  if (Number.isNaN(personMs)) return true;
+  return personMs === dateToMs(effective);
+}
+
+/**
+ * Grund, warum ein Fahrzeug für diese Person/Richtung NICHT wählbar sein
+ * sollte (für deaktivierte Dropdown-Einträge) – oder null, wenn es passt.
+ * Priorität: falscher Fahrttag > zeitlich ausserhalb des Fensters > voll.
+ * @param {Car}    car
+ * @param {string} legKey  "hin" oder "rueck"
+ * @param {Person} person  Echte Person oder Formular-Platzhalter mit
+ *   travelFrom/travelTo (und optional id).
+ * @returns {string | null}  Kurzer deutscher Grund, z.B. "fährt am 16.07."
+ */
+function carLegDisableReason(car, legKey, person) {
+  const effective = effectiveTravelDate(car, legKey, person.id);
+  const personMs  = legTravelMs(person, legKey);
+  if (effective && !Number.isNaN(personMs) && personMs !== dateToMs(effective)) {
+    return `fährt am ${formatShortDate(effective)}`;
+  }
+  if (!effective && !personLegFitsCar(person, car, legKey)) {
+    return "passt zeitlich nicht";
+  }
+  const legField = legKey === "rueck" ? "carIdRueck" : "carIdHin";
+  const assigned = carPassengers(car, legField).filter((p) => p.id !== person.id);
+  if (wouldExceedCapacity(car, legKey, assigned, person)) return "voll";
+  return null;
+}
+
+/**
  * Maximale Zahl gleichzeitig ANWESENDER Personen über den gesamten Aufenthalt
  * (Sweep-Line über Start-/End-Ereignisse). Hinweis: Für die Sitzkapazität wird
  * das NICHT mehr verwendet – dort zählt `peakSeatsOnLeg` pro Fahrttag. Diese
@@ -365,10 +450,14 @@ function carEditWarnings(car) {
   let badFit = 0;
   for (const leg of LEGS) {
     for (const person of carPassengers(car, leg.carField)) {
-      if (!personLegFitsCar(person, car, leg.key)) badFit++;
+      if (!personLegDateMatch(person, car, leg.key)) badFit++;
     }
   }
   if (badFit) issues.push(`${badFit} Zuteilung(en) passen zeitlich nicht mehr`);
+  const driverPerson = (car.driver || "").trim() ? findPersonByName(car.driver) : null;
+  if (driverPerson && !personFitsCarWindow(driverPerson, car)) {
+    issues.push("Reisedaten der Fahrer:in liegen ausserhalb des Verfügbarkeitsfensters");
+  }
   return issues.length ? issues.join("; ") : null;
 }
 
@@ -406,6 +495,8 @@ function autoAssignPeople() {
         // Fahrer:innen fahren ihr eigenes Auto – niemals als Mitfahrer:in woanders.
         .filter((car) => !drivenCar || drivenCar.id === car.id)
         .filter((car) => personLegFitsCar(person, car, leg.key))
+        // Autos fahren je Richtung genau einmal: der Fahrttag muss exakt passen.
+        .filter((car) => personLegDateMatch(person, car, leg.key))
         .filter((car) => !wouldExceedCapacity(car, leg.key, assignedByCar[car.id], person))
         .sort((a, b) => carWindowLength(a) - carWindowLength(b));
 
@@ -542,14 +633,49 @@ function collectPlanProblems() {
         continue;
       }
       const car = state.cars.find((c) => c.id === carId);
-      if (car && !personLegFitsCar(person, car, leg.key)) {
+      if (car && !personLegDateMatch(person, car, leg.key)) {
+        const effective = effectiveTravelDate(car, leg.key, person.id);
+        const personDay = leg.key === "rueck" ? person.travelTo : person.travelFrom;
+        problems.push(
+          effective
+            ? {
+                type: "date-mismatch",
+                severity: "bad",
+                personId: person.id,
+                carId: car.id,
+                legKey: leg.key,
+                message: `${person.name}: ${leg.label} am ${formatShortDate(personDay)} – ${car.name} fährt am ${formatShortDate(effective)}`,
+              }
+            : {
+                type: "bad-fit",
+                severity: "bad",
+                personId: person.id,
+                carId: car.id,
+                legKey: leg.key,
+                message: `${person.name}: passt zeitlich nicht zu ${car.name} (${leg.label})`,
+              }
+        );
+      }
+    }
+  }
+
+  // 6) Der effektive Fahrttag eines Autos liegt ausserhalb seines eigenen
+  //    Verfügbarkeitsfensters (z.B. Fahrer:in reist früher an als das Auto kann).
+  for (const car of state.cars) {
+    for (const leg of LEGS) {
+      const effective = effectiveTravelDate(car, leg.key);
+      if (!effective) continue;
+      const ms       = dateToMs(effective);
+      const carStart = dateToMs(car.availableFrom);
+      const carEnd   = dateToMs(car.availableTo);
+      if ([ms, carStart, carEnd].some(Number.isNaN)) continue;
+      if (ms < carStart || ms > carEnd) {
         problems.push({
-          type: "bad-fit",
-          severity: "bad",
-          personId: person.id,
+          type: "car-window-violated",
+          severity: "warn",
           carId: car.id,
           legKey: leg.key,
-          message: `${person.name}: passt zeitlich nicht zu ${car.name} (${leg.label})`,
+          message: `${car.name}: ${leg.label} am ${formatShortDate(effective)} liegt ausserhalb des Verfügbarkeitsfensters (${formatDateRange(car.availableFrom, car.availableTo)})`,
         });
       }
     }

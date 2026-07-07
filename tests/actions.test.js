@@ -775,3 +775,29 @@ test("importPlanFromCsv flippt „kann fahren\" bestehender Personen nicht", () 
   const lorenzo = ctx.state.people.find((p) => p.name === "Lorenzo");
   assert.equal(lorenzo.canDrive, false, "bestehende Person behält ihre Fahrberechtigung");
 });
+
+test("assignPersonToCarLeg warnt bei falschem Fahrttag, teilt aber trotzdem zu", () => {
+  const { ctx } = createApp();
+  ctx.state.people = [
+    { id: "d", name: "Dora", travelFrom: "2026-07-12", travelTo: "2026-07-18", carIdHin: null, carIdRueck: null, pinnedHin: false, pinnedRueck: false, canDrive: true, carWish: "" },
+    { id: "p1", name: "Anna", travelFrom: "2026-07-14", travelTo: "2026-07-18", carIdHin: null, carIdRueck: null, pinnedHin: false, pinnedRueck: false, carWish: "" },
+  ];
+  ctx.state.cars = [{ id: "c1", name: "Bus", totalSeats: 4, driver: "Dora", availableFrom: "2026-07-10", availableTo: "2026-07-20" }];
+  ctx.assignPersonToCarLeg("p1", "hin", "c1");
+  assert.equal(ctx.state.people[1].carIdHin, "c1", "trotz Warnung zugeteilt");
+  const toast = ctx.byId("#toast").textContent;
+  assert.ok(toast.includes("14.07.") && toast.includes("12.07."), "Toast nennt beide Fahrttage: " + toast);
+});
+
+test("copyHinToRueck überspringt Autos mit anderem Rück-Fahrttag", () => {
+  const { ctx } = createApp();
+  ctx.setAdminMode(true);
+  ctx.state.people = [
+    { id: "d", name: "Dora", travelFrom: "2026-07-12", travelTo: "2026-07-18", carIdHin: null, carIdRueck: null, pinnedHin: false, pinnedRueck: false, canDrive: true, carWish: "" },
+    // Gleiche Hinfahrt, aber frühere Abreise als die Fahrer:in:
+    { id: "p1", name: "Anna", travelFrom: "2026-07-12", travelTo: "2026-07-16", carIdHin: "c1", carIdRueck: null, pinnedHin: true, pinnedRueck: false, carWish: "" },
+  ];
+  ctx.state.cars = [{ id: "c1", name: "Bus", totalSeats: 4, driver: "Dora", availableFrom: "2026-07-10", availableTo: "2026-07-20" }];
+  ctx.copyHinToRueck();
+  assert.equal(ctx.state.people[1].carIdRueck, null, "Rückfahrt nicht übernommen (anderer Fahrttag)");
+});

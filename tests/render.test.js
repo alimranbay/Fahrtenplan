@@ -231,3 +231,32 @@ test("renderTimeline zeichnet die Fahrzeug-Zeilen alphabetisch", () => {
   const html = ctx.byId("#boardBody").innerHTML;
   assert.ok(html.indexOf("Adler") < html.indexOf("Zebra"), "Adler-Zeile vor Zebra-Zeile");
 });
+
+test("renderCarDropdowns deaktiviert Autos mit anderem Fahrttag und nennt den Grund", () => {
+  const { ctx } = createApp();
+  ctx.state.people = [
+    { id: "d", name: "Dora", travelFrom: "2026-07-12", travelTo: "2026-07-18", carIdHin: null, carIdRueck: null, pinnedHin: false, pinnedRueck: false, canDrive: true, carWish: "" },
+  ];
+  ctx.state.cars = [{ id: "c1", name: "Bus", totalSeats: 4, driver: "Dora", availableFrom: "2026-07-10", availableTo: "2026-07-20" }];
+  ctx.byId("#personFromInput").value = "2026-07-14";
+  ctx.byId("#personToInput").value   = "2026-07-18";
+  ctx.renderCarDropdowns();
+  const hinHtml = ctx.byId("#personCarHinSelect").innerHTML;
+  assert.ok(hinHtml.includes("disabled"), "Hin-Option deaktiviert");
+  assert.ok(hinHtml.includes("fährt am 12.07."), "Grund genannt: " + hinHtml);
+  // Rückfahrt passt (18. = Abreise der Fahrer:in) → nicht deaktiviert.
+  const rueckHtml = ctx.byId("#personCarRueckSelect").innerHTML;
+  assert.ok(!rueckHtml.includes("disabled"), "Rück-Option wählbar");
+});
+
+test("renderUnassignedBar nutzt Fahrttag-Gründe in den Optionen", () => {
+  const { ctx } = createApp();
+  ctx.state.people = [
+    { id: "d", name: "Dora", travelFrom: "2026-07-12", travelTo: "2026-07-18", carIdHin: "c1", carIdRueck: "c1", pinnedHin: false, pinnedRueck: false, canDrive: true, carWish: "" },
+    { id: "p1", name: "Anna", travelFrom: "2026-07-14", travelTo: "2026-07-18", carIdHin: null, carIdRueck: null, pinnedHin: false, pinnedRueck: false, carWish: "" },
+  ];
+  ctx.state.cars = [{ id: "c1", name: "Bus", totalSeats: 4, driver: "Dora", availableFrom: "2026-07-10", availableTo: "2026-07-20" }];
+  ctx.renderUnassignedBar();
+  const html = ctx.byId("#unassignedBar").innerHTML;
+  assert.ok(html.includes("fährt am 12.07."), "Grund im Dropdown: " + html);
+});

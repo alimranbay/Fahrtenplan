@@ -917,3 +917,14 @@ test("Abmelden löscht das Cookie (Max-Age=0)", async () => {
     srv.stop();
   }
 });
+
+test("statische Dateien kommen mit Cache-Control: no-cache (kein Stale-JS nach Deploy)", async () => {
+  const { base, stop } = await startServer();
+  try {
+    const res = await fetch(`${base}/js/main.js`);
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get("cache-control"), "no-cache");
+  } finally {
+    stop();
+  }
+});
