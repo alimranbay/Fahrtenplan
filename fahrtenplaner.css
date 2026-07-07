@@ -1,0 +1,581 @@
+/* =====================================================================
+   Fahrtenplaner – Stylesheet
+   ===================================================================== */
+
+/* ---------- Design-Tokens ---------- */
+:root {
+  --bg:         #12140f;
+  --panel:      #1b1e17;
+  --panel-2:    #22261d;
+  --line:       #33392b;
+  --ink:        #eef0e6;
+  --ink-dim:    #a3a894;
+  --ink-faint:  #6f7563;
+  --accent:     #c6d84a;   /* Signalgelb-grün – gut lesbar wie ein Strassenschild */
+  --accent-ink: #12140f;
+  --route:      #5fa8d3;   /* Blau für Mitfahrer:innen-Balken */
+  --bar-ink:    #08222f;   /* Text auf den farbigen Zeitachsen-Balken */
+  --accent-stripe: #b6c73f; /* zweite Streifenfarbe des Fahrer:in-Balkens */
+  --warn:       #e08a4a;
+  --bad:        #d9534f;
+  --ok:         #7fb04f;
+  --radius:     6px;
+  --mono:  'DejaVu Sans Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
+  --sans:  system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+
+/* ---------- Reset / Base ---------- */
+* { box-sizing: border-box }
+html, body { margin: 0; height: 100% }
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 14px;
+  line-height: 1.45;
+}
+button       { font-family: inherit; cursor: pointer }
+input, select { font-family: inherit }
+
+::-webkit-scrollbar        { height: 10px; width: 10px }
+::-webkit-scrollbar-thumb  { background: var(--line); border-radius: 10px }
+::-webkit-scrollbar-track  { background: transparent }
+
+/* ---------- Kopfzeile ---------- */
+header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--line);
+  background: linear-gradient(180deg, #191c15, #141610);
+  position: sticky;
+  top: 0;
+  z-index: 30;
+}
+
+.brand { display: flex; align-items: baseline; gap: 10px }
+
+.brand .mark {
+  font-family: var(--mono);
+  font-weight: 700;
+  letter-spacing: .5px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  padding: 3px 8px;
+  border-radius: 4px;
+  font-size: 13px;
+}
+
+.brand h1   { font-size: 16px; margin: 0; font-weight: 600; letter-spacing: .2px }
+.brand .sub { color: var(--ink-faint); font-size: 12px; font-family: var(--mono) }
+
+header .spacer { flex: 1 }
+
+.toolbar-button {
+  background: var(--panel-2);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  padding: 7px 12px;
+  border-radius: var(--radius);
+  font-size: 13px;
+  transition: .12s;
+}
+.toolbar-button:hover               { border-color: var(--accent); color: var(--accent) }
+.toolbar-button:focus-visible       { outline: 2px solid var(--accent); outline-offset: 2px }
+.toolbar-button.primary             { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600 }
+.toolbar-button.primary:hover       { filter: brightness(1.08); color: var(--accent-ink) }
+.toolbar-button.danger              { border-color: var(--bad); color: var(--bad) }
+.toolbar-button.danger:hover        { background: var(--bad); color: var(--accent-ink); border-color: var(--bad) }
+
+/* Werkzeugleiste: die weniger häufigen Aktionen liegen immer im Klappmenü
+   hinter dem ☰-Knopf – unabhängig von der Fenstergrösse. */
+.menu-toggle  { display: inline-flex }
+.lists-toggle { display: none }
+
+header .toolbar-actions {
+  display: none;
+  position: absolute;
+  top: 100%;
+  right: 12px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  width: min(240px, 86vw);
+  padding: 10px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, .35);
+  z-index: 40;
+}
+header .toolbar-actions.open { display: flex }
+header .toolbar-actions .toolbar-button { width: 100%; text-align: left }
+
+/* Auf sehr schmalen Bildschirmen den Kopf entlasten. */
+@media (max-width: 560px) {
+  header { gap: 10px; padding: 10px 12px }
+  .brand .sub { display: none }
+}
+
+/* ---------- Layout ---------- */
+main { display: grid; grid-template-columns: 320px 1fr; height: calc(100% - 59px) }
+
+@media (max-width: 860px) {
+  main  { grid-template-columns: 1fr; height: auto }
+  aside { border-right: none; border-bottom: 1px solid var(--line) }
+  .lists-toggle { display: inline-flex }
+  /* Eingeklappt bleibt die Tab-Leiste (mit dem Einblenden-Knopf) sichtbar,
+     nur der Inhalt der Bereiche verschwindet. */
+  body.lists-collapsed aside .pane { display: none }
+}
+
+/* ---------- Seitenleiste ---------- */
+aside { border-right: 1px solid var(--line); overflow-y: auto; background: var(--panel) }
+
+.tabs {
+  display: flex;
+  border-bottom: 1px solid var(--line);
+  position: sticky;
+  top: 0;
+  background: var(--panel);
+  z-index: 5;
+}
+
+.tab {
+  flex: 1;
+  padding: 11px 8px;
+  text-align: center;
+  font-size: 12px;
+  font-family: var(--mono);
+  color: var(--ink-dim);
+  border: none;
+  background: none;
+  border-bottom: 2px solid transparent;
+  letter-spacing: .3px;
+}
+.tab.active { color: var(--accent); border-bottom-color: var(--accent) }
+
+/* Der Ein-/Ausklapp-Knopf sitzt rechts in der Tab-Leiste (nur Handy). */
+.tabs .lists-toggle { flex: 0 0 auto; align-self: center; margin: 0 8px; font-size: 12px; padding: 5px 10px }
+
+.pane        { padding: 16px; display: none }
+.pane.active { display: block }
+.pane h2 {
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: var(--ink-faint);
+  margin: 0 0 10px;
+  font-family: var(--mono);
+}
+
+/* ---------- Karten (Fahrzeug- und Personenliste) ---------- */
+.card { background: var(--panel-2); border: 1px solid var(--line); border-radius: var(--radius); padding: 11px 12px; margin-bottom: 9px }
+.card .top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px }
+.card .name { font-weight: 600; font-size: 14px }
+.card .meta { font-family: var(--mono); font-size: 11.5px; color: var(--ink-dim); margin-top: 3px }
+.card .actions { display: flex; gap: 6px; margin-top: 8px }
+
+/* Fahrzeuge mit fehlendem Zeitfenster oder ohne Fahrer:in klar rot markieren. */
+.card.alert { border-color: var(--bad); border-left: 4px solid var(--bad); background: rgba(217, 83, 79, .07) }
+.card .meta.alert { color: var(--bad); font-weight: 600; cursor: help }
+
+.chip { font-family: var(--mono); font-size: 11px; padding: 2px 6px; border-radius: 4px; background: var(--line); color: var(--ink-dim); white-space: nowrap }
+.chip.car  { background: rgba(198, 216, 74, .15); color: var(--accent) }
+.chip.free { background: rgba(127, 176, 79, .16);  color: var(--ok) }
+.chip.full { background: rgba(217, 83,  79, .16);  color: var(--bad) }
+/* Deutliche Zeit-Warnung in der Personenliste. */
+.fit-warn { color: var(--bad); font-weight: 600; white-space: nowrap }
+
+.mini-button { font-size: 11px; padding: 4px 8px; border-radius: 4px; border: 1px solid var(--line); background: none; color: var(--ink-dim) }
+.mini-button:hover        { border-color: var(--accent); color: var(--accent) }
+.mini-button.delete:hover { border-color: var(--bad);    color: var(--bad) }
+
+/* ---------- Formulare ---------- */
+.field { margin-bottom: 10px }
+.field label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-family: var(--mono);
+  color: var(--ink-faint);
+  margin-bottom: 4px;
+  letter-spacing: .3px;
+}
+.field input,
+.field select,
+.field textarea {
+  width: 100%;
+  padding: 8px 9px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  border-radius: var(--radius);
+  font-size: 13px;
+}
+.field textarea { resize: vertical; font-family: inherit }
+.field input:focus,
+.field select:focus,
+.field textarea:focus { outline: none; border-color: var(--accent) }
+
+.feedback-message { margin-top: 7px; font-size: 13.5px; line-height: 1.45; white-space: pre-wrap; word-break: break-word }
+
+.two-columns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px }
+
+.add-button {
+  width: 100%;
+  background: var(--accent);
+  color: var(--accent-ink);
+  border: none;
+  padding: 9px;
+  border-radius: var(--radius);
+  font-weight: 600;
+  font-size: 13px;
+  margin-top: 2px;
+}
+.add-button:hover { filter: brightness(1.08) }
+
+/* ---------- Info-Symbol mit Tooltip ---------- */
+.info {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 1px solid var(--ink-faint);
+  color: var(--ink-faint);
+  font-size: 9px;
+  font-style: normal;
+  cursor: help;
+  position: relative;
+}
+.info:hover { border-color: var(--accent); color: var(--accent) }
+.info::after {
+  content: attr(data-tip);
+  position: absolute;
+  bottom: 130%;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #000;
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 8px 10px;
+  font-family: var(--sans);
+  font-size: 11.5px;
+  line-height: 1.4;
+  letter-spacing: 0;
+  width: 220px;
+  text-align: left;
+  white-space: normal;
+  opacity: 0;
+  pointer-events: none;
+  transition: .15s;
+  z-index: 50;
+}
+.info:hover::after { opacity: 1 }
+
+/* ---------- Zeitachse (Gantt) ---------- */
+.board { overflow: auto; padding: 0 0 40px }
+.board-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 20px;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--line);
+  position: sticky;
+  top: 0;
+  background: var(--bg);
+  z-index: 10;
+}
+.board-head h2 { font-size: 15px; margin: 0; font-weight: 600 }
+
+.legend { display: flex; gap: 14px; font-size: 11.5px; color: var(--ink-dim); font-family: var(--mono); flex-wrap: wrap }
+.legend span { display: inline-flex; align-items: center; gap: 5px }
+.swatch { width: 11px; height: 11px; border-radius: 3px; display: inline-block }
+
+.gantt { min-width: 720px; padding: 0 20px }
+
+.time-header {
+  display: flex;
+  position: sticky;
+  top: 0;
+  height: 34px;
+  align-items: flex-end;
+  padding-bottom: 4px;
+}
+/* Spaltenüberschrift links über den Fahrzeug-Zeilen. */
+.time-header .lane-head {
+  width: var(--label-width);
+  flex: 0 0 var(--label-width);
+  position: sticky;
+  left: 0;
+  align-self: stretch;
+  display: flex;
+  align-items: flex-end;
+  padding: 0 12px 0 0;
+  border-right: 1px solid var(--line);
+  background: var(--bg);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-dim);
+  z-index: 5;
+}
+.time-header .ticks-row { flex: 1; display: flex; align-items: flex-end }
+.tick { flex: 1; font-family: var(--mono); font-size: 10.5px; color: var(--ink-faint); border-left: 1px solid var(--line); padding-left: 5px; min-width: 0 }
+
+.lane-container { --label-width: 176px }
+
+/* Auf kleineren Bildschirmen die linke Beschriftungsspalte schmaler machen,
+   damit mehr Platz für die eigentliche Zeitachse bleibt. */
+/* Auf kleinen Bildschirmen bekommt jeder Tag eine Mindestbreite (die Achse
+   wird seitlich wischbar), damit die Namen in den Balken lesbar bleiben.
+   --day-count wird beim Zeichnen der Achse gesetzt (render.js). */
+@media (max-width: 860px) {
+  .lane-container { --label-width: 156px }
+  .gantt { min-width: max(620px, calc(156px + var(--day-count, 10) * 56px)) }
+}
+@media (max-width: 560px) {
+  .lane-container { --label-width: 132px }
+  .gantt { min-width: max(560px, calc(132px + var(--day-count, 10) * 48px)); padding: 0 10px }
+  .lane-label { padding: 8px 8px 8px 0 }
+  .lane-label .car-name   { font-size: 12px }
+  .lane-label .lane-driver,
+  .lane-label .seat-count { font-size: 10px }
+  .time-header .lane-head { padding-right: 8px; font-size: 11px }
+}
+
+.lane { display: flex; align-items: stretch; border-top: 1px solid var(--line); min-height: 64px }
+.lane:last-child { border-bottom: 1px solid var(--line) }
+
+.lane-label {
+  width: var(--label-width);
+  flex: 0 0 var(--label-width);
+  padding: 9px 12px 9px 0;
+  border-right: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  position: sticky;
+  left: 0;
+  background: var(--bg);
+  z-index: 4;
+}
+.lane-label .car-name  { font-weight: 600; font-size: 13.5px; display: flex; align-items: center; gap: 7px }
+.lane-label .dot       { width: 9px; height: 9px; border-radius: 50%; flex: 0 0 auto }
+.lane-label .lane-driver { font-size: 11.5px; color: var(--ink-dim) }
+.lane-label .seat-count { font-family: var(--mono); font-size: 11px; color: var(--ink-dim); }
+
+.can-drive-toggle.locked { opacity: .6; cursor: not-allowed; }
+.can-drive-toggle.locked input { cursor: not-allowed; }
+
+/* Gitterlinien liegen am linken Rand jeder Tagesspalte – deckungsgleich mit
+   den Tick-Rändern der Kopfzeile und den Balken-Positionen. */
+.lane-track {
+  position: relative;
+  flex: 1;
+  background-image: repeating-linear-gradient(
+    90deg,
+    var(--line), var(--line) 1px,
+    transparent 1px, transparent var(--tick-width)
+  );
+  background-size: 100% 100%;
+}
+
+.availability-band {
+  position: absolute;
+  top: 6px; bottom: 6px;
+  border-radius: 4px;
+  background: rgba(198, 216, 74, .07);
+  border: 1px dashed rgba(198, 216, 74, .3);
+}
+
+.passenger-bar {
+  position: absolute;
+  height: 20px;
+  border-radius: 4px;
+  background: var(--route);
+  color: var(--bar-ink);
+  font-size: 11px;
+  font-family: var(--mono);
+  display: flex;
+  align-items: center;
+  padding: 0 6px;
+  white-space: nowrap;
+  overflow: hidden;
+  cursor: default;
+  border: 1px solid rgba(0, 0, 0, .25);
+}
+.passenger-bar:hover             { filter: brightness(1.08); z-index: 3 }
+.passenger-bar.leg-rueck         { background: var(--accent); color: var(--bar-ink) }
+.passenger-bar.over-capacity     { background: var(--bad); color: #fff }
+.passenger-bar.bad-fit           { outline: 2px solid var(--warn); outline-offset: -1px }
+/* Fahrer:in-Balken: klar abgesetzt (kräftiges Grün-Gelb, dunkler Rand). */
+.passenger-bar.driver-bar {
+  background: repeating-linear-gradient(45deg, var(--accent), var(--accent) 7px, var(--accent-stripe) 7px, var(--accent-stripe) 14px);
+  color: var(--accent-ink);
+  border: 1px solid rgba(0, 0, 0, .45);
+  font-weight: 600;
+}
+
+/* ---------- Overlay (Sicherungs-Verlauf) ---------- */
+.overlay {
+  position: fixed; inset: 0; z-index: 50;
+  background: rgba(0,0,0,.55);
+  display: flex; align-items: flex-start; justify-content: center;
+  padding: 40px 16px; overflow-y: auto;
+}
+.overlay-panel {
+  background: var(--panel); border: 1px solid var(--line);
+  border-radius: var(--radius); padding: 20px;
+  width: min(560px, 100%); max-height: 85vh; overflow-y: auto;
+}
+.overlay-head { display: flex; align-items: center; justify-content: space-between; gap: 12px }
+.overlay-head h2 { margin: 0 }
+
+/* ---------- "Nicht zugeteilt"-Leiste ---------- */
+.unassigned { padding: 14px 20px; border-top: 1px solid var(--line); margin-top: 8px }
+.unassigned h3 { font-size: 12px; font-family: var(--mono); text-transform: uppercase; letter-spacing: 1px; color: var(--warn); margin: 0 0 10px }
+.unassigned-bar { display: flex; flex-wrap: wrap; gap: 8px }
+
+.unassigned-person {
+  background: var(--panel-2);
+  border: 1px solid var(--warn);
+  border-radius: var(--radius);
+  padding: 6px 10px;
+  font-size: 12.5px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.unassigned-person .meta   { font-family: var(--mono); font-size: 11px; color: var(--ink-dim) }
+.unassigned-person select  { background: var(--bg); border: 1px solid var(--line); color: var(--ink); border-radius: 4px; padding: 3px 5px; font-size: 11px }
+
+/* ---------- Leer-Zustand ---------- */
+.empty { padding: 60px 20px; text-align: center; color: var(--ink-faint) }
+.empty .big { font-size: 15px; color: var(--ink-dim); margin-bottom: 6px }
+
+/* ---------- Hinweis-Text ---------- */
+.hint { font-size: 11.5px; color: var(--ink-faint); margin-top: 10px; line-height: 1.5 }
+
+/* ---------- Toast-Meldung ---------- */
+#toast {
+  position: fixed;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%) translateY(20px);
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 10px 16px;
+  font-size: 13px;
+  opacity: 0;
+  pointer-events: none;
+  transition: .2s;
+  z-index: 100;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .4);
+}
+#toast.show      { opacity: 1; transform: translateX(-50%) translateY(0) }
+#toast.warn      { border-color: var(--warn); color: var(--warn) }
+
+/* Verstecktes Datei-Input wird per Button-Klick geöffnet */
+input[type=file] { display: none }
+
+/* Pflichtfeld-Markierung */
+.req { color: var(--bad); font-weight: 700 }
+
+/* ---------- Druck / PDF ----------
+   Zeigt beim Drucken nur die Zeitachse (das Board) sauber auf Papier:
+   Bedienleiste, Seitenleiste, Overlays und Toast werden ausgeblendet. */
+@media print {
+  @page { margin: 12mm; }
+  /* Balkenfarben auch im Druck erzwingen. */
+  * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+  body { background: #fff; color: #000 }
+  header, aside, #toast, .overlay,
+  .unassigned select, .legend { display: none !important }
+  main { display: block !important }
+  .board { border: none !important }
+  .board-head h2 { color: #000 }
+  /* Zeitachse voll ausnutzen und Umbrüche innerhalb von Zeilen vermeiden. */
+  .lane-label { background: #fff !important; position: static !important }
+  .lane { break-inside: avoid; page-break-inside: avoid }
+  .gantt, .lane-container { overflow: visible !important }
+}
+
+/* ---------- Filter-Eingaben in der Seitenleiste ---------- */
+.filter-input {
+  width: 100%;
+  background: var(--bg);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 7px 10px;
+  font-size: 12.5px;
+  margin: 8px 0 10px;
+}
+.filter-input:focus { outline: none; border-color: var(--accent) }
+
+/* ---------- Deaktivierte Knöpfe (z.B. Rückgängig) ---------- */
+.toolbar-button:disabled {
+  opacity: .45;
+  cursor: default;
+  border-color: var(--line);
+  color: var(--ink-faint);
+}
+.toolbar-button:disabled:hover { border-color: var(--line); color: var(--ink-faint) }
+
+/* ---------- Problem-Liste ---------- */
+.problem-item {
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--warn);
+  border-radius: var(--radius);
+  padding: 8px 12px;
+  margin: 8px 0;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+/* ---------- Helles Design (umschaltbar, in localStorage gemerkt) ---------- */
+body.light {
+  --bg:         #f4f5ef;
+  --panel:      #ffffff;
+  --panel-2:    #eceee4;
+  --line:       #d3d7c7;
+  --ink:        #1e2118;
+  --ink-dim:    #4d5342;
+  --ink-faint:  #767c68;
+  --accent:     #5b6e12;
+  --accent-ink: #ffffff;
+  --route:      #2e6f9e;
+  /* Die Balken-Hintergründe (--route/--accent) sind im hellen Design dunkel
+     gesättigt – dunkler Text darauf wäre kaum lesbar, deshalb weiss. */
+  --bar-ink:    #ffffff;
+  --accent-stripe: #4a580e;
+  --warn:       #b25e1c;
+  --bad:        #b23b37;
+  --ok:         #4f7a2e;
+}
+
+/* Im hellen Design muss die Kopfzeile hell sein, sonst ist der dunkle
+   Titeltext (var(--ink)) auf dem dunklen Verlauf nicht lesbar. */
+body.light header { background: linear-gradient(180deg, #ffffff, #e9ebe0) }
+body.light .brand h1 { color: var(--ink) }
+
+/* Kurzzeitiges Hervorheben des Formulars, wenn ein Eintrag zum Bearbeiten
+   geladen wird – macht klar, dass man oben weitertippen muss. */
+@keyframes edit-flash {
+  0%   { box-shadow: 0 0 0 2px var(--accent); background: rgba(198, 216, 74, .12) }
+  100% { box-shadow: 0 0 0 0 transparent; background: transparent }
+}
+.edit-highlight {
+  animation: edit-flash 1.6s ease-out;
+  border-radius: var(--radius);
+}

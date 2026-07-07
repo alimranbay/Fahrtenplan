@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Fahrtenplaner</title>
+  <link rel="stylesheet" href="fahrtenplaner.css">
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <span class="mark">FP</span>
+    <h1>Fahrtenplaner</h1>
+    <span class="sub" id="dateRangeLabel"></span>
+    <span class="sub" id="capacityBar"></span>
+  </div>
+  <div class="spacer"></div>
+
+  <!-- Immer sichtbar: die wichtigsten Aktionen -->
+  <button class="toolbar-button" id="btnProblems" style="display:none">⚠ Probleme</button>
+  <button class="toolbar-button" id="btnMyTrips">Meine Fahrten</button>
+  <button class="toolbar-button" id="btnTheme" title="Hell/Dunkel umschalten" aria-label="Hell/Dunkel umschalten">🌙</button>
+  <button class="toolbar-button menu-toggle" id="btnMenu" aria-expanded="false" aria-controls="toolbarActions" title="Weitere Aktionen">☰ Menü</button>
+
+  <!-- Restliche Aktionen: auf kleinen Bildschirmen im Klappmenü -->
+  <nav class="toolbar-actions" id="toolbarActions">
+    <button class="toolbar-button primary" id="btnAutoAssign" style="display:none">Auto-Vorschlag</button>
+    <button class="toolbar-button" id="btnCopyLegs" style="display:none" title="Rückfahrt = Hinfahrt: Übernimmt für alle Personen das Auto der Hinfahrt auch für die Rückfahrt. Fixierte Rückfahrten (📌) und Autos ohne freien Platz werden übersprungen.">Rück = Hin</button>
+    <button class="toolbar-button" id="btnClearAssignments" style="display:none">Zuteilung leeren</button>
+    <button class="toolbar-button" id="btnUndo" disabled>Rückgängig</button>
+    <button class="toolbar-button" id="btnExport">Export JSON</button>
+    <button class="toolbar-button" id="btnExportCsv">Export CSV</button>
+    <button class="toolbar-button" id="btnImportJson" style="display:none" onclick="document.getElementById('importFileInput').click()">Import JSON</button>
+    <input type="file" id="importFileInput" accept="application/json">
+    <button class="toolbar-button" id="btnImportCsv" style="display:none" onclick="document.getElementById('importCsvInput').click()">Import CSV</button>
+    <input type="file" id="importCsvInput" accept=".csv,text/csv">
+    <button class="toolbar-button" id="btnLoadDemo" style="display:none">Demo laden</button>
+    <button class="toolbar-button" id="btnWhoAmI">Wer bin ich?</button>
+    <button class="toolbar-button" id="btnResetIdentities" style="display:none" title="Löst alle Browser-Zuordnungen (Bearbeitungsrechte). Daten bleiben erhalten; alle ordnen sich über „Wer bin ich?“ neu zu.">Zuordnungen zurücksetzen</button>
+    <button class="toolbar-button" id="btnPrint">Drucken</button>
+    <button class="toolbar-button" id="btnFeedback">Feedback</button>
+    <button class="toolbar-button" id="btnBackups" style="display:none">Backups</button>
+    <button class="toolbar-button danger" id="btnClearAll" style="display:none" title="Löscht alle Autos & Personen. Hinweis: Der ?admin-Modus ist nur eine weiche Sperre – der eigentliche Zugangsschutz ist das gemeinsame Passwort.">Datenbank leeren</button>
+    <button class="toolbar-button" id="btnLogout" style="display:none">Abmelden</button>
+  </nav>
+</header>
+
+<!-- Sicherungs-Verlauf (nur Admin): Liste mit Vorschau + Wiederherstellen -->
+<div id="backupOverlay" class="overlay" style="display:none" role="dialog" aria-modal="true" aria-labelledby="backupTitle">
+  <div class="overlay-panel">
+    <div class="overlay-head">
+      <h2 id="backupTitle">Backups</h2>
+      <button class="toolbar-button" id="btnCloseBackups">Schliessen</button>
+    </div>
+    <div class="hint">Vor jeder löschenden Aktion legt der Server automatisch eine neue Sicherung an. Beim Wiederherstellen wird der aktuelle Stand zuvor ebenfalls gesichert.</div>
+    <button class="toolbar-button" id="btnBackupNow" style="margin:10px 0">Jetzt sichern</button>
+    <div id="backupList"></div>
+  </div>
+</div>
+
+<!-- Feedback (für alle): Rückmeldung abgeben und alle Rückmeldungen ansehen -->
+<div id="feedbackOverlay" class="overlay" style="display:none" role="dialog" aria-modal="true" aria-labelledby="feedbackTitle">
+  <div class="overlay-panel">
+    <div class="overlay-head">
+      <h2 id="feedbackTitle">Feedback</h2>
+      <button class="toolbar-button" id="btnCloseFeedback">Schliessen</button>
+    </div>
+    <div class="hint">Wünsche, Fehler oder Ideen? Schreib es hier rein – alle Rückmeldungen sind unten für alle sichtbar.</div>
+    <div class="field">
+      <label for="feedbackAuthor">Name (optional)</label>
+      <input type="text" id="feedbackAuthor" maxlength="80" placeholder="z.B. Lea">
+    </div>
+    <div class="field">
+      <label for="feedbackMessage">Nachricht</label>
+      <textarea id="feedbackMessage" rows="3" maxlength="4000" placeholder="Dein Feedback…"></textarea>
+    </div>
+    <button class="toolbar-button primary" id="btnSubmitFeedback" style="margin:6px 0 12px">Absenden</button>
+    <h3 style="margin-top:6px">Alle Rückmeldungen (<span id="feedbackCountLabel">0</span>)</h3>
+    <div id="feedbackList"></div>
+  </div>
+</div>
+
+<!-- Probleme: Überbelegung, schlechte Passung, Fahrer-Doppel, offene Fahrten -->
+<div id="problemOverlay" class="overlay" style="display:none" role="dialog" aria-modal="true" aria-labelledby="problemTitle">
+  <div class="overlay-panel">
+    <div class="overlay-head">
+      <h2 id="problemTitle">Probleme im Plan</h2>
+      <button class="toolbar-button" id="btnCloseProblems">Schliessen</button>
+    </div>
+    <div class="hint">Diese Punkte solltest du prüfen. ⛔ = kritisch (z.B. Überbelegung), ⚠ = Hinweis (z.B. offene Zuteilung).</div>
+    <div id="problemList"></div>
+  </div>
+</div>
+
+<!-- Wer bist du?: einmalige Zuordnung des Browsers zu einer Person nach Login -->
+<div id="identityOverlay" class="overlay" style="display:none" role="dialog" aria-modal="true" aria-labelledby="identityTitle">
+  <div class="overlay-panel">
+    <div class="overlay-head">
+      <h2 id="identityTitle">Wer bist du?</h2>
+    </div>
+    <div class="hint">Wähle deinen Namen, damit deine Einträge dir zugeordnet werden und du sie später bearbeiten kannst. Neu dabei? Wähle „neue Person hinterlegen“.</div>
+    <div class="field">
+      <label for="identitySelect">Ich bin …</label>
+      <select id="identitySelect"></select>
+    </div>
+    <div style="display:flex; gap:8px; margin-top:14px">
+      <button class="toolbar-button primary" id="btnIdentityConfirm">Bestätigen</button>
+      <button class="toolbar-button" id="btnIdentitySkip">Später</button>
+    </div>
+  </div>
+</div>
+
+<!-- Meine Fahrten: schreibgeschützte Übersicht der Zuteilungen einer Person -->
+<div id="myTripsOverlay" class="overlay" style="display:none" role="dialog" aria-modal="true" aria-labelledby="myTripsTitle">
+  <div class="overlay-panel">
+    <div class="overlay-head">
+      <h2 id="myTripsTitle">Meine Fahrten</h2>
+      <button class="toolbar-button" id="btnCloseMyTrips">Schliessen</button>
+    </div>
+    <div class="hint">Wähle deinen Namen – du siehst deine Hin- und Rückfahrt mit Fahrzeug, Fahrer:in und Zeitraum. Den Link kannst du dir speichern.</div>
+    <div class="field">
+      <label for="myTripsSelect">Person</label>
+      <select id="myTripsSelect"></select>
+    </div>
+    <div id="myTripsDetail"></div>
+  </div>
+</div>
+
+<main>
+  <aside>
+    <div class="tabs">
+      <button class="tab active" data-pane="cars">Fahrzeuge</button>
+      <button class="tab" data-pane="people">Personen</button>
+      <button class="toolbar-button lists-toggle" id="btnToggleLists" aria-expanded="true" title="Fahrzeug- und Personenbereich ein-/ausklappen">Ausblenden</button>
+    </div>
+
+    <!-- FAHRZEUGE -->
+    <div class="pane active" id="pane-cars">
+      <h2>Neues Fahrzeug</h2>
+      <div class="field">
+        <label>Bezeichnung <span class="req" title="Pflichtfeld">*</span></label>
+        <input id="carNameInput" placeholder="z.B. Anna – VW Bus">
+      </div>
+      <div class="field">
+        <label>
+          Sitzplätze insgesamt
+          <i class="info" data-tip="Alle Plätze im Auto, inklusive Fahrer:in. Die Fahrer:in fährt selbst mit und belegt einen dieser Plätze.">i</i>
+        </label>
+        <input id="carSeatsInput" type="number" min="1" value="5">
+      </div>
+      <div class="two-columns">
+        <div class="field"><label>Verfügbar ab (Datum)</label><input id="carFromInput" type="date" lang="de-CH" value="2026-07-16"></div>
+        <div class="field"><label>Verfügbar bis (Datum)</label><input id="carToInput" type="date" lang="de-CH" value="2026-07-26"></div>
+      </div>
+      <button class="add-button" id="btnAddCar">Fahrzeug hinzufügen</button>
+      <button class="add-button" id="btnCancelCarEdit" style="display:none;background:transparent">Bearbeiten abbrechen</button>
+      <div class="hint">Das Zeitfenster ist die Spanne, in der das Fahrzeug fahren kann. Mitfahrer:innen müssen komplett hineinpassen.</div>
+      <h2 style="margin-top:22px">Fahrzeuge (<span id="carCountLabel">0</span>)</h2>
+      <input class="filter-input" id="carFilterInput" aria-label="Fahrzeuge filtern" placeholder="🔍 Fahrzeuge filtern…" oninput="setCarFilter(this.value)">
+      <div id="carListContainer"></div>
+    </div>
+
+    <!-- PERSONEN -->
+    <div class="pane" id="pane-people">
+      <h2>Neue Person</h2>
+      <div class="field">
+        <label>Name <span class="req" title="Pflichtfeld">*</span></label>
+        <input id="personNameInput" placeholder="z.B. Teresa">
+      </div>
+      <div class="two-columns">
+        <div class="field"><label>Anreise ab (Datum) <span class="req" title="Pflichtfeld">*</span></label><input id="personFromInput" type="date" lang="de-CH" value="2026-07-16"></div>
+        <div class="field"><label>Abreise bis (Datum) <span class="req" title="Pflichtfeld">*</span></label><input id="personToInput" type="date" lang="de-CH" value="2026-07-26"></div>
+      </div>
+      <div class="two-columns">
+        <div class="field">
+          <label>
+            → Hinfahrt-Auto (optional)
+            <i class="info" data-tip="Auto für die Anreise. Leer = automatische Zuteilung. Bei fester Wahl bleibt die Person beim Auto-Vorschlag fix (📌).">i</i>
+          </label>
+          <select id="personCarHinSelect"><option value="">– automatisch –</option></select>
+        </div>
+        <div class="field">
+          <label>
+            ← Rückfahrt-Auto (optional)
+            <i class="info" data-tip="Auto für die Abreise. Leer = automatische Zuteilung. Hin- und Rückfahrt können unterschiedliche Autos sein.">i</i>
+          </label>
+          <select id="personCarRueckSelect"><option value="">– automatisch –</option></select>
+        </div>
+      </div>
+      <div class="field checkbox-field">
+        <label>
+          <input type="checkbox" id="personCanDriveInput">
+          Kann fahren (fahrberechtigt)
+          <i class="info" data-tip="Nur fahrberechtigte Personen können als Fahrer:in eines Fahrzeugs eingetragen werden.">i</i>
+        </label>
+      </div>
+      <button class="add-button" id="btnAddPerson">Person hinzufügen</button>
+      <button class="add-button" id="btnCancelPersonEdit" style="display:none;background:transparent">Bearbeiten abbrechen</button>
+      <div class="hint">Anreise/Abreise beschreibt das eigene Reisefenster. Eine Person passt in ein Fahrzeug, wenn dessen Fenster ihres überdeckt.</div>
+      <h2 style="margin-top:22px">Personen (<span id="personCountLabel">0</span>)</h2>
+      <input class="filter-input" id="personFilterInput" aria-label="Personen filtern" placeholder="🔍 Personen filtern…" oninput="setPersonFilter(this.value)">
+      <div id="personListContainer"></div>
+    </div>
+  </aside>
+
+  <section class="board">
+    <div class="board-head">
+      <h2>Zeitachse</h2>
+      <div class="legend">
+        <span><i class="swatch" style="background:var(--route)"></i>→ Hinfahrt</span>
+        <span><i class="swatch" style="background:var(--accent)"></i>← Rückfahrt</span>
+        <span><i class="swatch" style="background:repeating-linear-gradient(45deg,var(--accent),var(--accent) 3px,#b6c73f 3px,#b6c73f 6px)"></i>🚗 Fahrer:in</span>
+        <span><i class="swatch" style="background:var(--bad)"></i>Überbelegt</span>
+        <span><i class="swatch" style="background:var(--warn)"></i>Passt zeitlich nicht</span>
+        <span><i class="swatch" style="background:rgba(198,216,74,.25);border:1px dashed var(--accent)"></i>Fahrzeug verfügbar</span>
+      </div>
+    </div>
+    <div id="boardBody"></div>
+    <div class="unassigned" id="unassignedWrap" style="display:none">
+      <h3>Nicht zugeteilt (<span id="unassignedCountLabel">0</span>)</h3>
+      <div class="unassigned-bar" id="unassignedBar"></div>
+    </div>
+  </section>
+</main>
+
+<div id="toast"></div>
+
+<!-- Skripte in Abhängigkeitsreihenfolge laden (klassische Skripte, kein Build-Schritt).
+     So funktioniert die Datei auch offline per Doppelklick. -->
+<script src="js/config.js"></script>
+<script src="js/utils.js"></script>
+<script src="js/db.js"></script>
+<script src="js/planning.js"></script>
+<script src="js/render.js"></script>
+<script src="js/actions.js"></script>
+<script src="js/demo.js"></script>
+<script src="js/sync.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,14 @@
+# Laufzeit-Datenbank und Sicherungen (werden vom Server erzeugt, gehören
+# nicht in die Versionskontrolle).
+fahrtenplan.sqlite
+fahrtenplan.sqlite-*
+fahrtenplan.sqlite.*
+backups/
+
+# Abhängigkeiten / Werkzeuge
+node_modules/
+
+# Betriebssystem- und Editor-Artefakte
+.DS_Store
+Thumbs.db
+*.log

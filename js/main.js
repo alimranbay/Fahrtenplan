@@ -1,0 +1,478 @@
+"use strict";
+
+// =====================================================================
+//  Einstiegspunkt
+//  Verknüpft alle Bedienelemente mit ihren Funktionen und startet die
+//  App. Muss als letztes Skript geladen werden, wenn alle anderen
+//  Funktionen bereits definiert sind.
+// =====================================================================
+
+// ---------- Bedienelemente verknüpfen ----------
+byId("#btnAddCar").onclick           = addCar;
+byId("#btnAddPerson").onclick        = addPerson;
+byId("#btnAutoAssign").onclick       = autoAssignPeople;
+byId("#btnClearAssignments").onclick = clearAllAssignments;
+byId("#btnCopyLegs").onclick         = copyHinToRueck;
+byId("#btnUndo").onclick             = undoLastChange;
+byId("#btnExport").onclick           = exportStateToFile;
+byId("#btnExportCsv").onclick        = exportPlanToCsv;
+byId("#importFileInput").onchange    = importStateFromFile;
+byId("#importCsvInput").onchange     = importPlanFromCsv;
+byId("#btnLoadDemo").onclick         = loadDemoData;
+byId("#btnClearAll").onclick         = clearAllData;
+byId("#btnCancelCarEdit").onclick    = cancelCarEdit;
+byId("#btnResetIdentities").onclick  = resetIdentityAssignments;
+byId("#btnCancelPersonEdit").onclick = cancelPersonEdit;
+
+// ---------- Besitz-Token (Cookie) ----------
+// Jeder Browser erhält ein zufälliges, langlebiges Token. Damit lassen sich
+// selbst angelegte Einträge später wiedererkennen und bearbeiten/löschen –
+// auch nach einem Reload. Keine echte Identität, nur ein Wiedererkennungs-Merkmal.
+(function initOwnerToken() {
+  const COOKIE = "fp_owner";
+  const match = document.cookie.match(/(?:^|;\s*)fp_owner=([^;]+)/);
+  let token = match ? decodeURIComponent(match[1]) : "";
+  if (!token) {
+    token =
+      (crypto.randomUUID && crypto.randomUUID()) ||
+      String(Date.now()) + Math.random().toString(16).slice(2);
+  }
+  // Cookie (auf ~1 Jahr) erneuern, damit es nicht abläuft.
+  const oneYear = 60 * 60 * 24 * 365;
+  document.cookie = `${COOKIE}=${encodeURIComponent(token)}; Max-Age=${oneYear}; Path=/; SameSite=Strict`;
+  setMyOwnerToken(token);
+})();
+
+// Blendet die Abbrechen-Knöpfe je nach Bearbeitungsmodus ein/aus und passt
+// die Beschriftung der Anlegen-Knöpfe an. Wird von actions.js aufgerufen.
+function onEditModeChange() {
+  const carEditing = typeof editingCarId !== "undefined" && editingCarId;
+  const personEditing = typeof editingPersonId !== "undefined" && editingPersonId;
+  byId("#btnCancelCarEdit").style.display    = carEditing ? "" : "none";
+  byId("#btnCancelPersonEdit").style.display = personEditing ? "" : "none";
+  byId("#btnAddCar").textContent    = carEditing ? "Fahrzeug speichern" : "Fahrzeug hinzufügen";
+  byId("#btnAddPerson").textContent = personEditing ? "Person speichern" : "Person hinzufügen";
+}
+
+// Aktiviert/deaktiviert den Rückgängig-Knopf. Wird von db.js (commit/undo)
+// über typeof-Prüfung aufgerufen.
+function updateUndoButton() {
+  const btn = byId("#btnUndo");
+  if (btn) btn.disabled = typeof canUndo === "function" ? !canUndo() : true;
+}
+
+// Bringt beim Bearbeiten das Formular oben in Sicht und hebt es kurz hervor,
+// damit klar wird, dass man dort weitertippen muss. Wird von actions.js
+// (beginEditCar/beginEditPerson) über eine typeof-Prüfung aufgerufen.
+function scrollEditFormIntoView(kind) {
+  const paneId  = kind === "car" ? "#pane-cars" : "#pane-people";
+  const inputId = kind === "car" ? "#carNameInput" : "#personNameInput";
+  const heading = document.querySelector(`${paneId} h2`);
+  const input   = byId(inputId);
+  const target  = heading || input;
+  if (target && typeof target.scrollIntoView === "function") {
+    target.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+  if (target && target.classList) {
+    target.classList.remove("edit-highlight");
+    // Neustart der Animation erzwingen.
+    void target.offsetWidth;
+    target.classList.add("edit-highlight");
+    setTimeout(() => target.classList.remove("edit-highlight"), 1700);
+  }
+  if (input && typeof input.focus === "function") input.focus();
+}
+
+// Admin-Modus über "?admin" in der Adresse. Das ist bewusst KEINE echte
+// Sicherheit, sondern blendet destruktive Aktionen (Demo laden, Datenbank
+// leeren, Einträge löschen, Auto-Vorschlag, Import) für technisch weniger
+// versierte Personen aus.
+(function guardAdminActions() {
+  const isAdmin = /(^|[?&#])admin(=|&|$)/.test(location.search + location.hash);
+  setAdminMode(isAdmin);
+  const adminOnly = [
+    "#btnLoadDemo", "#btnClearAll", "#btnClearAssignments",
+    "#btnAutoAssign", "#btnImportJson", "#btnImportCsv", "#btnBackups",
+    "#btnCopyLegs", "#btnResetIdentities",
+  ];
+  for (const id of adminOnly) {
+    const el = byId(id);
+    if (el) el.style.display = isAdmin ? "" : "none";
+  }
+})();
+
+// =====================================================================
+//  Overlay-Helfer: Fokus-Falle, Fokus-Rückgabe und Escape
+//  Gemeinsame modale Logik für alle Overlays: Escape schliesst dokument-
+//  weit (auch wenn der Fokus die Kopfzeile erreicht hat), Tab/Shift-Tab
+//  bleiben innerhalb des Panels gefangen, und der Fokus kehrt nach dem
+//  Schliessen zum auslösenden Element zurück.
+// =====================================================================
+const OVERLAY_SELECTORS = [
+  "#backupOverlay", "#feedbackOverlay", "#problemOverlay",
+  "#identityOverlay", "#myTripsOverlay",
+];
+const FOCUSABLE_SELECTOR =
+  'button, input, select, textarea, a[href], [tabindex]:not([tabindex="-1"])';
+const overlayReturnFocus = new WeakMap();
+
+/** true, wenn das Overlay gerade sichtbar ist. */
+function overlayIsOpen(overlay) {
+  return !!overlay && overlay.style.display !== "none";
+}
+
+/** Sichtbare, bedienbare Fokus-Ziele innerhalb des Overlay-Panels. */
+function overlayFocusables(overlay) {
+  const panel = overlay.querySelector(".overlay-panel") || overlay;
+  return Array.from(panel.querySelectorAll(FOCUSABLE_SELECTOR)).filter(
+    (el) => !el.disabled && el.tabIndex !== -1 && el.offsetParent !== null
+  );
+}
+
+/** Das aktuell offene Overlay (es ist stets höchstens eines sichtbar). */
+function currentOpenOverlay() {
+  for (const selector of OVERLAY_SELECTORS) {
+    const overlay = byId(selector);
+    if (overlayIsOpen(overlay)) return overlay;
+  }
+  return null;
+}
+
+/** Setzt den Fokus auf das erste bedienbare Element im Overlay. */
+function focusOverlay(overlay) {
+  if (!overlay) return;
+  const focusables = overlayFocusables(overlay);
+  if (focusables.length) focusables[0].focus();
+}
+
+/** Merkt sich das auslösende Element, damit der Fokus später zurückkehren kann. */
+function rememberOverlayReturn(overlay) {
+  if (overlay) overlayReturnFocus.set(overlay, document.activeElement);
+}
+
+/** Merkt sich den Fokus, blendet das Overlay ein und fokussiert es. */
+function openOverlay(overlay) {
+  if (!overlay) return;
+  rememberOverlayReturn(overlay);
+  overlay.style.display = "flex";
+  focusOverlay(overlay);
+}
+
+/** Blendet das Overlay aus und gibt den Fokus an das auslösende Element zurück. */
+function closeOverlay(overlay) {
+  if (!overlay) return;
+  overlay.style.display = "none";
+  const returnTo = overlayReturnFocus.get(overlay);
+  overlayReturnFocus.delete(overlay);
+  if (returnTo && typeof returnTo.focus === "function") returnTo.focus();
+}
+
+// Dokumentweite Tastatursteuerung für offene Overlays: Escape schliesst,
+// Tab/Shift-Tab bleiben im Panel gefangen. Das Klappmenü hat einen eigenen
+// Escape-Handler und ist hiervon unberührt.
+document.addEventListener("keydown", (event) => {
+  const overlay = currentOpenOverlay();
+  if (!overlay) return;
+
+  if (event.key === "Escape") {
+    event.preventDefault();
+    if (overlay.id === "identityOverlay") closeIdentityPrompt();
+    else closeOverlay(overlay);
+    return;
+  }
+
+  if (event.key === "Tab") {
+    const focusables = overlayFocusables(overlay);
+    if (!focusables.length) return;
+    const first  = focusables[0];
+    const last   = focusables[focusables.length - 1];
+    const active = document.activeElement;
+    if (event.shiftKey && (active === first || !overlay.contains(active))) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && (active === last || !overlay.contains(active))) {
+      event.preventDefault();
+      first.focus();
+    }
+  }
+});
+
+// ---------- Sicherungs-Verlauf (nur Admin) ----------
+byId("#btnBackups").onclick     = () => {
+  rememberOverlayReturn(byId("#backupOverlay"));
+  openBackupOverlay();
+  focusOverlay(byId("#backupOverlay"));
+};
+byId("#btnCloseBackups").onclick = () => closeOverlay(byId("#backupOverlay"));
+byId("#btnBackupNow").onclick   = createBackupNow;
+
+// ---------- Feedback (für alle) ----------
+byId("#btnFeedback").onclick       = () => {
+  rememberOverlayReturn(byId("#feedbackOverlay"));
+  openFeedbackOverlay();
+  focusOverlay(byId("#feedbackOverlay"));
+};
+byId("#btnCloseFeedback").onclick  = () => closeOverlay(byId("#feedbackOverlay"));
+byId("#btnSubmitFeedback").onclick = submitFeedback;
+
+// ---------- Drucken / PDF ----------
+byId("#btnPrint").onclick = () => window.print();
+
+// ---------- Klappmenü (Werkzeugleiste auf kleinen Bildschirmen) ----------
+(function initMenuToggle() {
+  const btn  = byId("#btnMenu");
+  const menu = byId("#toolbarActions");
+  if (!btn || !menu) return;
+  const close = () => { menu.classList.remove("open"); btn.setAttribute("aria-expanded", "false"); };
+  btn.onclick = (event) => {
+    event.stopPropagation();
+    const open = menu.classList.toggle("open");
+    btn.setAttribute("aria-expanded", String(open));
+  };
+  // Klick auf eine Aktion oder ausserhalb schliesst das Menü wieder.
+  menu.addEventListener("click", (event) => {
+    if (event.target.closest(".toolbar-button")) close();
+  });
+  document.addEventListener("click", (event) => {
+    if (!menu.contains(event.target) && event.target !== btn) close();
+  });
+  // Escape schliesst das Menü und gibt den Fokus an den Knopf zurück.
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && menu.classList.contains("open")) {
+      close();
+      btn.focus();
+    }
+  });
+})();
+
+// ---------- Listen ein-/ausklappen (Knopf in der Tab-Leiste, nur Handy) ----------
+function setListsCollapsed(collapsed) {
+  document.body.classList.toggle("lists-collapsed", collapsed);
+  const btn = byId("#btnToggleLists");
+  btn.textContent = collapsed ? "Einblenden" : "Ausblenden";
+  btn.setAttribute("aria-expanded", String(!collapsed));
+}
+byId("#btnToggleLists").onclick = () =>
+  setListsCollapsed(!document.body.classList.contains("lists-collapsed"));
+
+// ---------- Probleme (Übersicht) ----------
+byId("#btnProblems").onclick      = () => {
+  openOverlay(byId("#problemOverlay"));
+  renderProblemPanel();
+};
+byId("#btnCloseProblems").onclick = () => closeOverlay(byId("#problemOverlay"));
+
+// ---------- Meine Fahrten (schreibgeschützt) ----------
+byId("#btnMyTrips").onclick      = () => openMyTripsOverlay("");
+byId("#btnCloseMyTrips").onclick = () => closeOverlay(byId("#myTripsOverlay"));
+
+/** Öffnet die "Meine Fahrten"-Ansicht und wählt optional eine Person vor. */
+function openMyTripsOverlay(preselectId) {
+  openOverlay(byId("#myTripsOverlay"));
+  const select = byId("#myTripsSelect");
+  const options = state.people
+    .slice()
+    .sort((a, b) => a.name.localeCompare(b.name, "de"))
+    .map((p) => `<option value="${p.id}">${escapeHtml(p.name)}</option>`)
+    .join("");
+  select.innerHTML = `<option value="">– Person wählen –</option>` + options;
+  if (preselectId) select.value = preselectId;
+  select.onchange = () => renderMyTrips(select.value);
+  renderMyTrips(select.value);
+}
+
+/** Zeigt die Hin-/Rückfahrt der gewählten Person schreibgeschützt an. */
+function renderMyTrips(personId) {
+  const detail = byId("#myTripsDetail");
+  const person = state.people.find((p) => p.id === personId);
+  if (!person) {
+    detail.innerHTML = `<div class="hint">Bitte oben eine Person wählen.</div>`;
+    return;
+  }
+
+  const legHtml = LEGS.map((leg) => {
+    const car = state.cars.find((c) => c.id === person[leg.carField]);
+    const carText = car ? escapeHtml(car.name) : "noch nicht zugeteilt";
+    const driver = car && car.driver ? `<div class="meta">🚗 Fahrer:in: ${escapeHtml(car.driver)}</div>` : "";
+    return `<div class="card">
+        <div class="name">${leg.arrow} ${leg.label}</div>
+        <div class="meta">Fahrzeug: ${carText}</div>
+        ${driver}
+      </div>`;
+  }).join("");
+
+  const link = location.origin + location.pathname + "?person=" + encodeURIComponent(person.id);
+  detail.innerHTML = `
+    <div class="card"><div class="name">${escapeHtml(person.name)}</div>
+      <div class="meta">${formatDateRange(person.travelFrom, person.travelTo)}</div>
+    </div>
+    ${legHtml}
+    <div class="field" style="margin-top:10px">
+      <label>Dein persönlicher Link</label>
+      <input type="text" readonly value="${escapeHtml(link)}" onclick="this.select()">
+    </div>`;
+}
+
+// ---------- Wer bist du? (Zuordnung Browser → Person) ----------
+// Merkt sich in der Session, dass die Abfrage übersprungen wurde, damit sie
+// beim selben Besuch nicht erneut aufpoppt (ein frischer Login fragt wieder).
+// Über den Menüeintrag "Wer bin ich?" lässt sie sich jederzeit erneut öffnen.
+const IDENTITY_DISMISS_KEY = "fahrtenplaner:identity-dismissed";
+
+/** Die Person, der dieser Browser (per ownerToken) bereits zugeordnet ist. */
+function currentIdentityPerson() {
+  if (!myOwnerToken) return null;
+  return state.people.find((p) => p.ownerToken && p.ownerToken === myOwnerToken) || null;
+}
+
+/** Füllt das Auswahlfeld und blendet die "Wer bist du?"-Abfrage ein. */
+function openIdentityPrompt() {
+  const select = byId("#identitySelect");
+  const people = state.people
+    .slice()
+    .sort((a, b) => a.name.localeCompare(b.name, "de", { sensitivity: "base" }));
+  select.innerHTML =
+    `<option value="">– bitte wählen –</option>` +
+    people.map((p) => `<option value="${p.id}">${escapeHtml(p.name)}</option>`).join("") +
+    `<option value="__new__">➕ neue Person hinterlegen</option>`;
+  const current = currentIdentityPerson();
+  select.value = current ? current.id : "";
+  openOverlay(byId("#identityOverlay"));
+  select.focus();
+}
+
+/** Blendet die Abfrage aus und merkt sich (für diese Session), dass sie weg soll. */
+function closeIdentityPrompt() {
+  closeOverlay(byId("#identityOverlay"));
+  try { sessionStorage.setItem(IDENTITY_DISMISS_KEY, "1"); } catch { /* ignore */ }
+}
+
+/** Zeigt die Abfrage nur, falls Browser noch keiner Person zugeordnet und nicht übersprungen. */
+function maybePromptIdentity() {
+  if (currentIdentityPerson()) return; // bereits bekannt
+  let dismissed = false;
+  try { dismissed = sessionStorage.getItem(IDENTITY_DISMISS_KEY) === "1"; } catch { /* ignore */ }
+  if (dismissed) return;
+  openIdentityPrompt();
+}
+
+// Menüeintrag: Abfrage bewusst erneut öffnen (auch wenn schon zugeordnet/übersprungen).
+byId("#btnWhoAmI").onclick = () => {
+  try { sessionStorage.removeItem(IDENTITY_DISMISS_KEY); } catch { /* ignore */ }
+  openIdentityPrompt();
+};
+
+byId("#btnIdentitySkip").onclick = closeIdentityPrompt;
+
+// Escape schliesst die Abfrage dokumentweit (siehe Overlay-Helfer oben);
+// Klick auf den Hintergrund schliesst sie ebenfalls (wie "Später").
+byId("#identityOverlay").addEventListener("mousedown", (event) => {
+  if (event.target === byId("#identityOverlay")) closeIdentityPrompt();
+});
+
+byId("#btnIdentityConfirm").onclick = () => {
+  const value = byId("#identitySelect").value;
+  if (!value) return showToast("Bitte wähle deinen Namen", true);
+
+  if (value === "__new__") {
+    // Zum Personen-Formular wechseln, damit die Person sich selbst anlegt.
+    // Eingeklappte Bereiche vorher öffnen – sonst scrollten wir ins Leere.
+    closeIdentityPrompt();
+    setListsCollapsed(false);
+    const tab = document.querySelector('.tab[data-pane="people"]');
+    if (tab) tab.click();
+    const input = byId("#personNameInput");
+    if (input) {
+      if (typeof scrollEditFormIntoView === "function") scrollEditFormIntoView("person");
+      input.focus();
+    }
+    showToast("Trag dich im Personen-Formular als neue Person ein");
+    return;
+  }
+
+  const person = state.people.find((p) => p.id === value);
+  if (!person) return showToast("Person nicht gefunden", true);
+  // Diesen Browser als Besitzer eintragen, sofern der Eintrag noch keinem
+  // anderen Browser gehört – dann kann die Person ihre Fahrt selbst bearbeiten.
+  // "quiet": diese Zuordnung ist keine echte Planänderung, deshalb sollen
+  // andere Clients dafür keinen Hinweis-Toast sehen und ihren Rückgängig-
+  // Verlauf behalten.
+  if (person.ownerToken && person.ownerToken !== myOwnerToken) {
+    // Der Eintrag gehört bereits einem anderen Browser – typischerweise dem
+    // der Person, die alle erfasst hat. Da das Besitz-Token nur ein weiches
+    // Bearbeitungsrecht ist (keine echte Identität), darf man ihn nach
+    // ausdrücklicher Rückfrage übernehmen; das alte Gerät verliert dann das
+    // Bearbeitungsrecht auf diesen Eintrag.
+    const proceed =
+      typeof confirm !== "function" ||
+      confirm(
+        `„${person.name}" ist bereits einem anderen Gerät zugeordnet ` +
+        `(z.B. dem, das den Eintrag angelegt hat).\n\n` +
+        `Bist du wirklich ${person.name}? Dann übernimmt dieses Gerät die Zuordnung.`
+      );
+    if (!proceed) return;
+  }
+  person.ownerToken = myOwnerToken;
+  // Fahrzeuge, die diese Person fährt, wandern mit: so kann sie ihr (z.B. vom
+  // Admin für sie erfasstes) Auto auch bearbeiten. Für Fahrzeuge gibt es
+  // keinen eigenen "Wer bist du?"-Dialog – die Fahrer:in IST die Zuordnung.
+  const nameKey = person.name.trim().toLowerCase();
+  for (const car of state.cars) {
+    if ((car.driver || "").trim().toLowerCase() === nameKey) {
+      car.ownerToken = myOwnerToken;
+    }
+  }
+  commit({ quiet: true });
+  closeIdentityPrompt();
+  showToast(`Willkommen, ${person.name}!`);
+};
+
+// ---------- Design (hell/dunkel) ----------
+const THEME_KEY = "fahrtenplaner:theme";
+
+function applyTheme(theme) {
+  const light = theme === "light";
+  document.body.classList.toggle("light", light);
+  const btn = byId("#btnTheme");
+  if (btn) btn.textContent = light ? "☀️" : "🌙";
+}
+
+(function initTheme() {
+  let saved = null;
+  try { saved = localStorage.getItem(THEME_KEY); } catch { /* ignore */ }
+  applyTheme(saved === "light" ? "light" : "dark");
+})();
+
+byId("#btnTheme").onclick = () => {
+  const light = !document.body.classList.contains("light");
+  applyTheme(light ? "light" : "dark");
+  try { localStorage.setItem(THEME_KEY, light ? "light" : "dark"); } catch { /* ignore */ }
+};
+
+// Tab-Umschaltung zwischen Fahrzeugen und Personen.
+document.querySelectorAll(".tab").forEach((tab) => {
+  tab.onclick = () => {
+    document.querySelectorAll(".tab").forEach((t) => t.classList.remove("active"));
+    document.querySelectorAll(".pane").forEach((p) => p.classList.remove("active"));
+    tab.classList.add("active");
+    byId("#pane-" + tab.dataset.pane).classList.add("active");
+  };
+});
+
+// ---------- Start ----------
+// Zustand vom Server laden und Live-Synchronisation starten.
+// (initSync stammt aus sync.js und wird nur im Browser geladen.)
+updateUndoButton();
+initSync().then(() => {
+  // Tiefer Link "?person=<id>" öffnet direkt die persönliche Ansicht.
+  const match = location.search.match(/[?&]person=([^&]+)/);
+  if (match) {
+    const personId = decodeURIComponent(match[1]);
+    if (state.people.some((p) => p.id === personId)) {
+      openMyTripsOverlay(personId);
+      return;
+    }
+  }
+  // Sonst: einmalig fragen, wer der Browser ist (Zuordnung zu einer Person).
+  maybePromptIdentity();
+});
