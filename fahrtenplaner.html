@@ -130,13 +130,13 @@
 <main>
   <aside>
     <div class="tabs">
-      <button class="tab active" data-pane="cars">Fahrzeuge</button>
-      <button class="tab" data-pane="people">Personen</button>
+      <button class="tab active" data-pane="people">Personen</button>
+      <button class="tab" data-pane="cars">Fahrzeuge</button>
       <button class="toolbar-button lists-toggle" id="btnToggleLists" aria-expanded="true" title="Fahrzeug- und Personenbereich ein-/ausklappen">Ausblenden</button>
     </div>
 
     <!-- FAHRZEUGE -->
-    <div class="pane active" id="pane-cars">
+    <div class="pane" id="pane-cars">
       <h2>Neues Fahrzeug</h2>
       <div class="field">
         <label>Bezeichnung <span class="req" title="Pflichtfeld">*</span></label>
@@ -162,7 +162,7 @@
     </div>
 
     <!-- PERSONEN -->
-    <div class="pane" id="pane-people">
+    <div class="pane active" id="pane-people">
       <h2>Neue Person</h2>
       <div class="field">
         <label>Name <span class="req" title="Pflichtfeld">*</span></label>
