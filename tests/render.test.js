@@ -129,7 +129,7 @@ test("renderTimeline: gibt die Tagesanzahl als CSS-Variable an das Gantt weiter"
 test("renderTimeline: das letzte verfügbare Datum bleibt sichtbar", () => {
   const { ctx } = createApp();
   ctx.state.cars = [
-    { id: "c1", name: "Bus", totalSeats: 4, availableFrom: "2026-07-20", availableTo: "2026-07-26", driver: "" },
+    { id: "c1", name: "Bus", totalSeats: 4, availableFrom: "2026-07-20", availableTo: "2026-07-26", driverHin: "", driverRueck: "" },
   ];
   ctx.state.people = [];
   const bounds = ctx.computeTimelineBounds();
@@ -142,7 +142,7 @@ test("renderTimeline: das letzte verfügbare Datum bleibt sichtbar", () => {
 test("buildLane: Mitfahr-Balken ist nur den Reisetag breit, nicht das ganze Fenster", () => {
   const { ctx } = createApp();
   ctx.state.cars = [
-    { id: "c1", name: "Bus", totalSeats: 4, availableFrom: "2026-07-10", availableTo: "2026-07-20", driver: "" },
+    { id: "c1", name: "Bus", totalSeats: 4, availableFrom: "2026-07-10", availableTo: "2026-07-20", driverHin: "", driverRueck: "" },
   ];
   // Berta reist 11.–15., fährt aber nur die Hinfahrt (11.) mit c1.
   ctx.state.people = [
@@ -163,7 +163,7 @@ test("buildLane: Mitfahr-Balken ist nur den Reisetag breit, nicht das ganze Fens
 test("buildLane zeigt einen eigenen Fahrer:in-Balken", () => {
   const { ctx } = createApp();
   ctx.state.cars = [
-    { id: "c1", name: "Bus", totalSeats: 4, availableFrom: "2026-07-10", availableTo: "2026-07-20", driver: "Mara" },
+    { id: "c1", name: "Bus", totalSeats: 4, availableFrom: "2026-07-10", availableTo: "2026-07-20", driverHin: "Mara", driverRueck: "Mara" },
   ];
   ctx.state.people = [
     { id: "m", name: "Mara", travelFrom: "2026-07-11", travelTo: "2026-07-13", canDrive: true, carIdHin: null, carIdRueck: null, pinnedHin: false, pinnedRueck: false, carWish: "" },
@@ -177,14 +177,14 @@ test("buildLane zeigt einen eigenen Fahrer:in-Balken", () => {
 test("buildLane zeigt eine Verfügbarkeits-Band wenn Datum gesetzt ist und nicht wenn nicht", () => {
   const { ctx } = createApp();
   // Mit Verfügbarkeitsdaten → Verfügbarkeitsband vorhanden
-  ctx.state.cars = [ { id: "c1", name: "Bus", totalSeats: 4, availableFrom: "2026-07-10", availableTo: "2026-07-20", driver: "" } ];
+  ctx.state.cars = [ { id: "c1", name: "Bus", totalSeats: 4, availableFrom: "2026-07-10", availableTo: "2026-07-20", driverHin: "", driverRueck: "" } ];
   ctx.state.people = [];
   ctx.renderTimeline();
   const htmlWith = ctx.byId("#boardBody").innerHTML;
   assert.match(htmlWith, /availability-band/, "availability-band sollte vorhanden sein, wenn From/To gesetzt sind");
 
   // Ohne Datumsangaben → kein availability-band
-  ctx.state.cars = [ { id: "c2", name: "Bus2", totalSeats: 4, availableFrom: "", availableTo: "", driver: "" } ];
+  ctx.state.cars = [ { id: "c2", name: "Bus2", totalSeats: 4, availableFrom: "", availableTo: "", driverHin: "", driverRueck: "" } ];
   ctx.renderTimeline();
   const htmlWithout = ctx.byId("#boardBody").innerHTML;
   assert.doesNotMatch(htmlWithout, /availability-band/, "availability-band darf nicht vorhanden sein, wenn From/To fehlen");
@@ -223,8 +223,8 @@ test("renderPersonList listet Personen alphabetisch", () => {
 test("renderTimeline zeichnet die Fahrzeug-Zeilen alphabetisch", () => {
   const { ctx } = createApp();
   ctx.state.cars = [
-    { id: "c1", name: "Zebra", totalSeats: 4, availableFrom: "2026-07-10", availableTo: "2026-07-20", driver: "" },
-    { id: "c2", name: "Adler", totalSeats: 4, availableFrom: "2026-07-10", availableTo: "2026-07-20", driver: "" },
+    { id: "c1", name: "Zebra", totalSeats: 4, availableFrom: "2026-07-10", availableTo: "2026-07-20", driverHin: "", driverRueck: "" },
+    { id: "c2", name: "Adler", totalSeats: 4, availableFrom: "2026-07-10", availableTo: "2026-07-20", driverHin: "", driverRueck: "" },
   ];
   ctx.state.people = [];
   ctx.renderTimeline();
@@ -237,7 +237,7 @@ test("renderCarDropdowns deaktiviert Autos mit anderem Fahrttag und nennt den Gr
   ctx.state.people = [
     { id: "d", name: "Dora", travelFrom: "2026-07-12", travelTo: "2026-07-18", carIdHin: null, carIdRueck: null, pinnedHin: false, pinnedRueck: false, canDrive: true, carWish: "" },
   ];
-  ctx.state.cars = [{ id: "c1", name: "Bus", totalSeats: 4, driver: "Dora", availableFrom: "2026-07-10", availableTo: "2026-07-20" }];
+  ctx.state.cars = [{ id: "c1", name: "Bus", totalSeats: 4, driverHin: "Dora", driverRueck: "Dora", availableFrom: "2026-07-10", availableTo: "2026-07-20" }];
   ctx.byId("#personFromInput").value = "2026-07-14";
   ctx.byId("#personToInput").value   = "2026-07-18";
   ctx.renderCarDropdowns();
@@ -255,7 +255,7 @@ test("renderUnassignedBar nutzt Fahrttag-Gründe in den Optionen", () => {
     { id: "d", name: "Dora", travelFrom: "2026-07-12", travelTo: "2026-07-18", carIdHin: "c1", carIdRueck: "c1", pinnedHin: false, pinnedRueck: false, canDrive: true, carWish: "" },
     { id: "p1", name: "Anna", travelFrom: "2026-07-14", travelTo: "2026-07-18", carIdHin: null, carIdRueck: null, pinnedHin: false, pinnedRueck: false, carWish: "" },
   ];
-  ctx.state.cars = [{ id: "c1", name: "Bus", totalSeats: 4, driver: "Dora", availableFrom: "2026-07-10", availableTo: "2026-07-20" }];
+  ctx.state.cars = [{ id: "c1", name: "Bus", totalSeats: 4, driverHin: "Dora", driverRueck: "Dora", availableFrom: "2026-07-10", availableTo: "2026-07-20" }];
   ctx.renderUnassignedBar();
   const html = ctx.byId("#unassignedBar").innerHTML;
   assert.ok(html.includes("fährt am 12.07."), "Grund im Dropdown: " + html);

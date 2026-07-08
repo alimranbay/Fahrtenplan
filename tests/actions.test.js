@@ -216,7 +216,7 @@ test("addCar im Admin-Modus lässt das Fahrzeug ohne Geräte-Zuordnung", () => {
 test("buildExportJson entfernt alle ownerToken aus dem Export", () => {
   const { ctx } = createApp();
   ctx.state.cars = [
-    { id: "c1", name: "Auto", totalSeats: 4, availableFrom: "", availableTo: "", driver: "", comment: "", ownerToken: "geheim-1" },
+    { id: "c1", name: "Auto", totalSeats: 4, availableFrom: "", availableTo: "", driverHin: "", driverRueck: "", comment: "", ownerToken: "geheim-1" },
   ];
   ctx.state.people = [
     { id: "p1", name: "A", travelFrom: "", travelTo: "", carIdHin: null, carIdRueck: null, pinnedHin: false, pinnedRueck: false, carWish: "", ownerToken: "geheim-2" },
@@ -234,7 +234,7 @@ test("resetIdentityAssignments löscht alle Geräte-Zuordnungen (nur Admin)", ()
     { id: "p2", name: "B", travelFrom: "", travelTo: "", carIdHin: null, carIdRueck: null, pinnedHin: false, pinnedRueck: false, carWish: "", ownerToken: "geraet-2" },
   ];
   ctx.state.cars = [
-    { id: "c1", name: "Auto", totalSeats: 4, availableFrom: "", availableTo: "", driver: "", comment: "", ownerToken: "geraet-1" },
+    { id: "c1", name: "Auto", totalSeats: 4, availableFrom: "", availableTo: "", driverHin: "", driverRueck: "", comment: "", ownerToken: "geraet-1" },
   ];
 
   ctx.setAdminMode(false);
@@ -379,7 +379,8 @@ test("importPlanFromCsv importiert Fahrzeuge, Personen und Zuteilung", () => {
   assert.equal(car.totalSeats, 7);
   assert.equal(car.availableFrom, "2026-07-10");
   assert.equal(car.comment, "Dachträger / Tempo 100");
-  assert.equal(car.driver, "Lorenzo", "Fahrer:in wird am Fahrzeug hinterlegt");
+  assert.equal(car.driverHin, "Lorenzo", "Fahrer:in wird am Fahrzeug hinterlegt (Hin)");
+  assert.equal(car.driverRueck, "Lorenzo", "Fahrer:in wird am Fahrzeug hinterlegt (Rück)");
 
   assert.equal(ctx.state.people.length, 2);
   const anna = ctx.state.people.find((p) => p.name === "Anna");
@@ -489,7 +490,7 @@ test("addPerson übernimmt die Fahrberechtigung aus der Checkbox", () => {
 test("assignPersonToCarLeg verhindert Überbelegung", () => {
   const { ctx } = createApp();
   // 2 Sitze; die Fahrer:in belegt einen → nur 1 Platz für Mitfahrer:innen.
-  ctx.state.cars = [{ id: "c1", name: "Zweisitzer", totalSeats: 2, availableFrom: "2026-07-10", availableTo: "2026-07-20", driver: "Fahra" }];
+  ctx.state.cars = [{ id: "c1", name: "Zweisitzer", totalSeats: 2, availableFrom: "2026-07-10", availableTo: "2026-07-20", driverHin: "Fahra", driverRueck: "Fahra" }];
   ctx.state.people = [
     { id: "d", name: "Fahra", travelFrom: "2026-07-10", travelTo: "2026-07-20", canDrive: true, carIdHin: null, carIdRueck: null, pinnedHin: false, pinnedRueck: false, carWish: "" },
     { id: "p1", name: "A", travelFrom: "2026-07-10", travelTo: "2026-07-15", carIdHin: "c1", carIdRueck: "c1", pinnedHin: true, pinnedRueck: true, carWish: "" },
@@ -502,64 +503,67 @@ test("assignPersonToCarLeg verhindert Überbelegung", () => {
 
 test("setCarDriver lehnt nicht fahrberechtigte Personen ab", () => {
   const { ctx } = createApp();
-  ctx.state.cars = [{ id: "c1", name: "Auto", totalSeats: 4, availableFrom: "2026-07-10", availableTo: "2026-07-20", driver: "" }];
+  ctx.state.cars = [{ id: "c1", name: "Auto", totalSeats: 4, availableFrom: "2026-07-10", availableTo: "2026-07-20", driverHin: "", driverRueck: "" }];
   ctx.state.people = [{ id: "p1", name: "Kann nicht", travelFrom: "2026-07-10", travelTo: "2026-07-12", carId: null, isPinned: false, canDrive: false, carWish: "" }];
-  ctx.setCarDriver("c1", "Kann nicht");
-  assert.equal(ctx.state.cars[0].driver, "", "Fahrer:in wird nicht gesetzt");
+  ctx.setCarDriver("c1", "hin", "Kann nicht");
+  assert.equal(ctx.state.cars[0].driverHin, "", "Fahrer:in wird nicht gesetzt");
 });
 
 test("setCarDriver akzeptiert eine fahrberechtigte Person", () => {
   const { ctx } = createApp();
-  ctx.state.cars = [{ id: "c1", name: "Auto", totalSeats: 4, availableFrom: "2026-07-10", availableTo: "2026-07-20", driver: "" }];
+  ctx.state.cars = [{ id: "c1", name: "Auto", totalSeats: 4, availableFrom: "2026-07-10", availableTo: "2026-07-20", driverHin: "", driverRueck: "" }];
   ctx.state.people = [{ id: "p1", name: "Lisa", travelFrom: "2026-07-10", travelTo: "2026-07-12", carId: null, isPinned: false, canDrive: true, carWish: "" }];
-  ctx.setCarDriver("c1", "Lisa");
-  assert.equal(ctx.state.cars[0].driver, "Lisa");
+  ctx.setCarDriver("c1", "hin", "Lisa");
+  assert.equal(ctx.state.cars[0].driverHin, "Lisa");
 });
 
 test("setCarDriver zieht Fahrer:in bei Überschneidung nach Bestätigung um", () => {
   const { ctx } = createApp();
   ctx.state.cars = [
-    { id: "c1", name: "Auto 1", totalSeats: 4, availableFrom: "2026-07-10", availableTo: "2026-07-15", driver: "Lisa" },
-    { id: "c2", name: "Auto 2", totalSeats: 4, availableFrom: "2026-07-12", availableTo: "2026-07-18", driver: "" },
+    { id: "c1", name: "Auto 1", totalSeats: 4, availableFrom: "2026-07-10", availableTo: "2026-07-15", driverHin: "Lisa", driverRueck: "Lisa" },
+    { id: "c2", name: "Auto 2", totalSeats: 4, availableFrom: "2026-07-12", availableTo: "2026-07-18", driverHin: "", driverRueck: "" },
   ];
   ctx.state.people = [{ id: "p1", name: "Lisa", travelFrom: "2026-07-10", travelTo: "2026-07-18", carId: null, isPinned: false, canDrive: true, carWish: "" }];
   // Ohne confirm() (Testumgebung) gilt die Umbuchung als bestätigt.
-  ctx.setCarDriver("c2", "Lisa");
-  assert.equal(ctx.state.cars[1].driver, "Lisa", "Lisa fährt jetzt Auto 2");
-  assert.equal(ctx.state.cars[0].driver, "", "Auto 1 verliert die Fahrer:in");
+  ctx.setCarDriver("c2", "hin", "Lisa");
+  assert.equal(ctx.state.cars[1].driverHin, "Lisa", "Lisa fährt jetzt Auto 2");
+  assert.equal(ctx.state.cars[0].driverHin, "", "Auto 1 verliert die Fahrer:in");
 });
 
 test("setCarDriver bricht die Umbuchung bei abgelehnter Bestätigung ab", () => {
   const { ctx } = createApp();
   ctx.confirm = () => false; // Nutzer:in klickt "Abbrechen"
   ctx.state.cars = [
-    { id: "c1", name: "Auto 1", totalSeats: 4, availableFrom: "2026-07-10", availableTo: "2026-07-15", driver: "Lisa" },
-    { id: "c2", name: "Auto 2", totalSeats: 4, availableFrom: "2026-07-12", availableTo: "2026-07-18", driver: "" },
+    { id: "c1", name: "Auto 1", totalSeats: 4, availableFrom: "2026-07-10", availableTo: "2026-07-15", driverHin: "Lisa", driverRueck: "Lisa" },
+    { id: "c2", name: "Auto 2", totalSeats: 4, availableFrom: "2026-07-12", availableTo: "2026-07-18", driverHin: "", driverRueck: "" },
   ];
   ctx.state.people = [{ id: "p1", name: "Lisa", travelFrom: "2026-07-10", travelTo: "2026-07-18", carId: null, isPinned: false, canDrive: true, carWish: "" }];
-  ctx.setCarDriver("c2", "Lisa");
-  assert.equal(ctx.state.cars[0].driver, "Lisa", "Auto 1 behält Lisa");
-  assert.equal(ctx.state.cars[1].driver, "", "Auto 2 bleibt ohne Fahrer:in");
+  ctx.setCarDriver("c2", "hin", "Lisa");
+  assert.equal(ctx.state.cars[0].driverHin, "Lisa", "Auto 1 behält Lisa");
+  assert.equal(ctx.state.cars[1].driverHin, "", "Auto 2 bleibt ohne Fahrer:in");
 });
 
 test("setCarDriver löst widersprüchliche Mitfahrt in einem anderen Auto", () => {
   const { ctx } = createApp();
   ctx.state.cars = [
-    { id: "c1", name: "Auto 1", totalSeats: 4, availableFrom: "2026-07-10", availableTo: "2026-07-20", driver: "" },
-    { id: "c2", name: "Auto 2", totalSeats: 4, availableFrom: "2026-07-10", availableTo: "2026-07-20", driver: "" },
+    { id: "c1", name: "Auto 1", totalSeats: 4, availableFrom: "2026-07-10", availableTo: "2026-07-20", driverHin: "", driverRueck: "" },
+    { id: "c2", name: "Auto 2", totalSeats: 4, availableFrom: "2026-07-10", availableTo: "2026-07-20", driverHin: "", driverRueck: "" },
   ];
   ctx.state.people = [{ id: "m", name: "Mara", travelFrom: "2026-07-11", travelTo: "2026-07-15", canDrive: true, carIdHin: "c2", carIdRueck: "c2", pinnedHin: true, pinnedRueck: true, carWish: "" }];
-  ctx.setCarDriver("c1", "Mara");
-  assert.equal(ctx.state.cars[0].driver, "Mara");
-  assert.equal(ctx.state.people[0].carIdHin, null, "Mitfahrt Hin im fremden Auto wird gelöst");
-  assert.equal(ctx.state.people[0].carIdRueck, null, "Mitfahrt Rück im fremden Auto wird gelöst");
+  ctx.setCarDriver("c1", "hin", "Mara");
+  assert.equal(ctx.state.cars[0].driverHin, "Mara");
+  // Fahrer:innen sitzen auf ihrer Fahrt im eigenen Auto – die fremde
+  // Hin-Mitfahrt wird gelöst und durch die eigene Zuteilung ersetzt.
+  assert.equal(ctx.state.people[0].carIdHin, "c1", "Hin: sitzt jetzt im eigenen Auto");
+  // Die Rückfahrt fährt Mara NICHT – dort darf sie weiterhin mitfahren.
+  assert.equal(ctx.state.people[0].carIdRueck, "c2", "Rück-Mitfahrt bleibt erhalten");
 });
 
 test("assignPersonToCarLeg lehnt Fahrer:in als Mitfahrer:in in fremdem Auto ab", () => {
   const { ctx } = createApp();
   ctx.state.cars = [
-    { id: "c1", name: "Auto 1", totalSeats: 4, availableFrom: "2026-07-10", availableTo: "2026-07-20", driver: "Mara" },
-    { id: "c2", name: "Auto 2", totalSeats: 4, availableFrom: "2026-07-10", availableTo: "2026-07-20", driver: "" },
+    { id: "c1", name: "Auto 1", totalSeats: 4, availableFrom: "2026-07-10", availableTo: "2026-07-20", driverHin: "Mara", driverRueck: "Mara" },
+    { id: "c2", name: "Auto 2", totalSeats: 4, availableFrom: "2026-07-10", availableTo: "2026-07-20", driverHin: "", driverRueck: "" },
   ];
   ctx.state.people = [{ id: "m", name: "Mara", travelFrom: "2026-07-11", travelTo: "2026-07-15", canDrive: true, carIdHin: null, carIdRueck: null, pinnedHin: false, pinnedRueck: false, carWish: "" }];
   ctx.assignPersonToCarLeg("m", "hin", "c2");
@@ -571,7 +575,7 @@ test("assignPersonToCarLeg lehnt Fahrer:in als Mitfahrer:in in fremdem Auto ab",
 
 test("setPersonCanDrive blockiert Entzug, solange die Person fährt", () => {
   const { ctx } = createApp();
-  ctx.state.cars = [{ id: "c1", name: "Auto", totalSeats: 4, availableFrom: "2026-07-10", availableTo: "2026-07-20", driver: "Max" }];
+  ctx.state.cars = [{ id: "c1", name: "Auto", totalSeats: 4, availableFrom: "2026-07-10", availableTo: "2026-07-20", driverHin: "Max", driverRueck: "Max" }];
   ctx.state.people = [{ id: "p1", name: "Max", travelFrom: "2026-07-10", travelTo: "2026-07-12", carId: null, isPinned: false, canDrive: true, carWish: "" }];
   ctx.setPersonCanDrive("p1", false);
   assert.equal(ctx.state.people[0].canDrive, true, "Berechtigung bleibt, solange Max fährt");
@@ -637,29 +641,29 @@ test("clearAllData ist ohne Admin-Modus blockiert", () => {
 test("deletePerson entfernt die Person als Fahrer:in aus Fahrzeugen", () => {
   const { ctx } = createApp();
   ctx.setAdminMode(true);
-  ctx.state.cars = [{ id: "c1", name: "Auto", totalSeats: 4, availableFrom: "2026-07-10", availableTo: "2026-07-20", driver: "Mara" }];
+  ctx.state.cars = [{ id: "c1", name: "Auto", totalSeats: 4, availableFrom: "2026-07-10", availableTo: "2026-07-20", driverHin: "Mara", driverRueck: "Mara" }];
   ctx.state.people = [{ id: "m", name: "Mara", travelFrom: "2026-07-11", travelTo: "2026-07-15", canDrive: true, carIdHin: null, carIdRueck: null, pinnedHin: false, pinnedRueck: false, carWish: "" }];
   ctx.deletePerson("m");
-  assert.equal(ctx.state.cars[0].driver, "", "keine Geister-Fahrer:in nach dem Löschen");
+  assert.equal(ctx.state.cars[0].driverHin, "", "keine Geister-Fahrer:in nach dem Löschen");
 });
 
 test("Personen-Umbenennung zieht die Fahrer:in-Verknüpfung mit", () => {
   const { ctx, setInput } = createApp();
   ctx.setAdminMode(true);
-  ctx.state.cars = [{ id: "c1", name: "Auto", totalSeats: 4, availableFrom: "2026-07-10", availableTo: "2026-07-20", driver: "Mara" }];
+  ctx.state.cars = [{ id: "c1", name: "Auto", totalSeats: 4, availableFrom: "2026-07-10", availableTo: "2026-07-20", driverHin: "Mara", driverRueck: "Mara" }];
   ctx.state.people = [{ id: "m", name: "Mara", travelFrom: "2026-07-11", travelTo: "2026-07-15", canDrive: true, carIdHin: null, carIdRueck: null, pinnedHin: false, pinnedRueck: false, carWish: "" }];
   ctx.beginEditPerson("m");
   setInput("#personNameInput", "Maria");
   ctx.addPerson();
   assert.equal(ctx.state.people[0].name, "Maria");
-  assert.equal(ctx.state.cars[0].driver, "Maria", "car.driver folgt dem neuen Namen");
+  assert.equal(ctx.state.cars[0].driverHin, "Maria", "car.driver folgt dem neuen Namen");
 });
 
 test("Import löst Zuteilungen auf nicht existierende Fahrzeuge und tilgt Geister-Fahrer:innen", () => {
   const { ctx } = createApp();
   ctx.setAdminMode(true);
   ctx.loadState({
-    cars: [{ id: "c1", name: "Auto", totalSeats: 4, availableFrom: "2026-07-10", availableTo: "2026-07-20", driver: "Weg" }],
+    cars: [{ id: "c1", name: "Auto", totalSeats: 4, availableFrom: "2026-07-10", availableTo: "2026-07-20", driverHin: "Weg", driverRueck: "Weg" }],
     people: [
       { id: "p1", name: "Anna", travelFrom: "2026-07-11", travelTo: "2026-07-15", carIdHin: "c1", carIdRueck: "ghost", pinnedHin: true, pinnedRueck: true },
     ],
@@ -668,7 +672,7 @@ test("Import löst Zuteilungen auf nicht existierende Fahrzeuge und tilgt Geiste
   assert.equal(anna.carIdHin, "c1", "gültiger Verweis bleibt");
   assert.equal(anna.carIdRueck, null, "verwaister Verweis wird gelöst");
   assert.equal(anna.pinnedRueck, false, "Fixierung des verwaisten Verweises entfernt");
-  assert.equal(ctx.state.cars[0].driver, "", "Fahrer:in-Name ohne Person wird getilgt");
+  assert.equal(ctx.state.cars[0].driverHin, "", "Fahrer:in-Name ohne Person wird getilgt");
 });
 
 test("Live-Sync bricht die Bearbeitung ab, wenn der Eintrag entfernt wurde", () => {
@@ -693,8 +697,8 @@ test("addPerson (Edit): Fahrer:in in ein FREMDES Auto zu setzen wird abgelehnt",
   const { ctx, setInput } = createApp();
   ctx.setAdminMode(true);
   ctx.state.cars = [
-    { id: "c1", name: "Auto 1", totalSeats: 4, availableFrom: "2026-07-10", availableTo: "2026-07-20", driver: "Mara" },
-    { id: "c2", name: "Auto 2", totalSeats: 4, availableFrom: "2026-07-10", availableTo: "2026-07-20", driver: "" },
+    { id: "c1", name: "Auto 1", totalSeats: 4, availableFrom: "2026-07-10", availableTo: "2026-07-20", driverHin: "Mara", driverRueck: "Mara" },
+    { id: "c2", name: "Auto 2", totalSeats: 4, availableFrom: "2026-07-10", availableTo: "2026-07-20", driverHin: "", driverRueck: "" },
   ];
   ctx.state.people = [{ id: "m", name: "Mara", travelFrom: "2026-07-11", travelTo: "2026-07-15", canDrive: true, carIdHin: null, carIdRueck: null, pinnedHin: false, pinnedRueck: false, carWish: "" }];
   ctx.beginEditPerson("m");
@@ -703,7 +707,7 @@ test("addPerson (Edit): Fahrer:in in ein FREMDES Auto zu setzen wird abgelehnt",
 
   const mara = ctx.state.people[0];
   assert.equal(mara.carIdHin, null, "Zuteilung ins fremde Auto wurde nicht übernommen");
-  assert.equal(ctx.state.cars[0].driver, "Mara", "Mara fährt weiterhin Auto 1");
+  assert.equal(ctx.state.cars[0].driverHin, "Mara", "Mara fährt weiterhin Auto 1");
   assert.match(ctx.byId("#toast").textContent, /kann nicht zusätzlich in/);
 });
 
@@ -711,7 +715,7 @@ test("addPerson (Edit): Fahrer:in darf ihr EIGENES Auto behalten", () => {
   const { ctx, setInput } = createApp();
   ctx.setAdminMode(true);
   ctx.state.cars = [
-    { id: "c1", name: "Auto 1", totalSeats: 4, availableFrom: "2026-07-10", availableTo: "2026-07-20", driver: "Mara" },
+    { id: "c1", name: "Auto 1", totalSeats: 4, availableFrom: "2026-07-10", availableTo: "2026-07-20", driverHin: "Mara", driverRueck: "Mara" },
   ];
   ctx.state.people = [{ id: "m", name: "Mara", travelFrom: "2026-07-11", travelTo: "2026-07-15", canDrive: true, carIdHin: null, carIdRueck: null, pinnedHin: false, pinnedRueck: false, carWish: "" }];
   ctx.beginEditPerson("m");
@@ -726,7 +730,7 @@ test("addPerson (Edit): „kann fahren\" abwählen wird bei aktiver Fahrer:in ab
   const { ctx, document } = createApp();
   ctx.setAdminMode(true);
   ctx.state.cars = [
-    { id: "c1", name: "Auto 1", totalSeats: 4, availableFrom: "2026-07-10", availableTo: "2026-07-20", driver: "Mara" },
+    { id: "c1", name: "Auto 1", totalSeats: 4, availableFrom: "2026-07-10", availableTo: "2026-07-20", driverHin: "Mara", driverRueck: "Mara" },
   ];
   ctx.state.people = [{ id: "m", name: "Mara", travelFrom: "2026-07-11", travelTo: "2026-07-15", canDrive: true, carIdHin: null, carIdRueck: null, pinnedHin: false, pinnedRueck: false, carWish: "" }];
   ctx.beginEditPerson("m");
@@ -735,7 +739,7 @@ test("addPerson (Edit): „kann fahren\" abwählen wird bei aktiver Fahrer:in ab
 
   const mara = ctx.state.people[0];
   assert.equal(mara.canDrive, true, "kann fahren bleibt aktiv, solange Mara ein Auto fährt");
-  assert.equal(ctx.state.cars[0].driver, "Mara", "Fahrer:in unverändert");
+  assert.equal(ctx.state.cars[0].driverHin, "Mara", "Fahrer:in unverändert");
   assert.match(ctx.byId("#toast").textContent, /lässt sich erst abwählen/);
 });
 
@@ -744,7 +748,7 @@ test("addPerson (Edit): Fahrer:in ins volle EIGENE Auto ist kein Fehler (kein Do
   ctx.setAdminMode(true);
   // 2 Sitze: Fahrer:in (1) + eine mitfahrende Person (1) = exakt voll.
   ctx.state.cars = [
-    { id: "c1", name: "Auto 1", totalSeats: 2, availableFrom: "2026-07-10", availableTo: "2026-07-20", driver: "Mara" },
+    { id: "c1", name: "Auto 1", totalSeats: 2, availableFrom: "2026-07-10", availableTo: "2026-07-20", driverHin: "Mara", driverRueck: "Mara" },
   ];
   ctx.state.people = [
     { id: "m", name: "Mara", travelFrom: "2026-07-11", travelTo: "2026-07-15", canDrive: true, carIdHin: null, carIdRueck: null, pinnedHin: false, pinnedRueck: false, carWish: "" },
@@ -782,7 +786,7 @@ test("assignPersonToCarLeg warnt bei falschem Fahrttag, teilt aber trotzdem zu",
     { id: "d", name: "Dora", travelFrom: "2026-07-12", travelTo: "2026-07-18", carIdHin: null, carIdRueck: null, pinnedHin: false, pinnedRueck: false, canDrive: true, carWish: "" },
     { id: "p1", name: "Anna", travelFrom: "2026-07-14", travelTo: "2026-07-18", carIdHin: null, carIdRueck: null, pinnedHin: false, pinnedRueck: false, carWish: "" },
   ];
-  ctx.state.cars = [{ id: "c1", name: "Bus", totalSeats: 4, driver: "Dora", availableFrom: "2026-07-10", availableTo: "2026-07-20" }];
+  ctx.state.cars = [{ id: "c1", name: "Bus", totalSeats: 4, driverHin: "Dora", driverRueck: "Dora", availableFrom: "2026-07-10", availableTo: "2026-07-20" }];
   ctx.assignPersonToCarLeg("p1", "hin", "c1");
   assert.equal(ctx.state.people[1].carIdHin, "c1", "trotz Warnung zugeteilt");
   const toast = ctx.byId("#toast").textContent;
@@ -797,7 +801,7 @@ test("copyHinToRueck überspringt Autos mit anderem Rück-Fahrttag", () => {
     // Gleiche Hinfahrt, aber frühere Abreise als die Fahrer:in:
     { id: "p1", name: "Anna", travelFrom: "2026-07-12", travelTo: "2026-07-16", carIdHin: "c1", carIdRueck: null, pinnedHin: true, pinnedRueck: false, carWish: "" },
   ];
-  ctx.state.cars = [{ id: "c1", name: "Bus", totalSeats: 4, driver: "Dora", availableFrom: "2026-07-10", availableTo: "2026-07-20" }];
+  ctx.state.cars = [{ id: "c1", name: "Bus", totalSeats: 4, driverHin: "Dora", driverRueck: "Dora", availableFrom: "2026-07-10", availableTo: "2026-07-20" }];
   ctx.copyHinToRueck();
   assert.equal(ctx.state.people[1].carIdRueck, null, "Rückfahrt nicht übernommen (anderer Fahrttag)");
 });

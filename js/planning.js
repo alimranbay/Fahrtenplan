@@ -19,14 +19,27 @@ function passengerSeats(car) {
 }
 
 /**
- * Liefert die Fahrer:in eines Fahrzeugs als Sitzbeleger:in – ein Personenobjekt
- * mit Reisefenster. Fehlen der Fahrer:in eigene Reisedaten, nehmen wir das
- * Fahrzeugfenster an, damit sie trotzdem als Belegung zählt.
- * @param {Car} car
+ * Name der Fahrer:in eines Fahrzeugs für EINE Richtung. Hin- und Rückfahrt
+ * können verschiedene Fahrer:innen haben (jemand fährt hin, jemand anderes
+ * zurück).
+ * @param {Car}    car
+ * @param {string} legKey "hin" oder "rueck"
+ * @returns {string}
+ */
+function carDriverName(car, legKey) {
+  return ((legKey === "rueck" ? car.driverRueck : car.driverHin) || "").trim();
+}
+
+/**
+ * Liefert die Fahrer:in einer Fahrtrichtung als Sitzbeleger:in – ein
+ * Personenobjekt mit Reisefenster. Fehlen der Fahrer:in eigene Reisedaten,
+ * nehmen wir das Fahrzeugfenster an, damit sie trotzdem als Belegung zählt.
+ * @param {Car}    car
+ * @param {string} legKey "hin" oder "rueck"
  * @returns {Person | null}
  */
-function carDriverOccupant(car) {
-  const driverName = (car.driver || "").trim();
+function carDriverOccupant(car, legKey) {
+  const driverName = carDriverName(car, legKey);
   if (!driverName) return null;
   const driverPerson = findPersonByName(driverName);
   if (!driverPerson) return null;
@@ -36,15 +49,16 @@ function carDriverOccupant(car) {
 }
 
 /**
- * Ergänzt eine Personenliste um die Fahrer:in des Fahrzeugs, falls diese eine
+ * Ergänzt eine Personenliste um die Fahrer:in der Richtung, falls diese eine
  * bekannte Person ist und noch nicht in der Liste steht. So belegt die
  * Fahrer:in in der Kapazitätsrechnung genau einen Sitz.
  * @param {Car}      car
  * @param {Person[]} people
+ * @param {string}   legKey "hin" oder "rueck"
  * @returns {Person[]}
  */
-function includeDriverOccupant(car, people) {
-  const driver = carDriverOccupant(car);
+function includeDriverOccupant(car, people, legKey) {
+  const driver = carDriverOccupant(car, legKey);
   if (!driver) return people;
   if (people.some((p) => p.id === driver.id)) return people;
   return [...people, driver];
@@ -58,7 +72,8 @@ function includeDriverOccupant(car, people) {
  * @returns {Person[]}
  */
 function carOccupants(car, legField) {
-  return includeDriverOccupant(car, carPassengers(car, legField));
+  const legKey = legField === "carIdRueck" ? "rueck" : "hin";
+  return includeDriverOccupant(car, carPassengers(car, legField), legKey);
 }
 
 /**
@@ -127,7 +142,8 @@ function effectiveTravelDate(car, legKey, excludePersonId) {
   const dateField = legKey === "rueck" ? "travelTo" : "travelFrom";
   const legField  = legKey === "rueck" ? "carIdRueck" : "carIdHin";
 
-  const driver = (car.driver || "").trim() ? findPersonByName(car.driver) : null;
+  const driverName = carDriverName(car, legKey);
+  const driver = driverName ? findPersonByName(driverName) : null;
   if (driver && driver[dateField]) return driver[dateField];
 
   /** @type {Map<string, number>} */
@@ -245,7 +261,7 @@ function peakSeatsOnLeg(car, legKey, passengers) {
   const leg  = LEGS.find((l) => l.key === legKey);
   const list = passengers || (leg ? carPassengers(car, leg.carField) : []);
 
-  const driver   = carDriverOccupant(car);
+  const driver   = carDriverOccupant(car, legKey);
   const driverId = driver ? driver.id : null;
 
   const perDay = new Map(); // Reisetag (ms) → Anzahl datierter Mitfahrer:innen
@@ -318,16 +334,21 @@ function findPersonByName(name) {
 }
 
 /**
- * Das Fahrzeug, das diese Person als Fahrer:in fährt (oder undefined). Eine
- * Person fährt höchstens ein Fahrzeug – wer fährt, sitzt in ihrem eigenen
- * Auto und kann nicht zugleich woanders mitfahren.
+ * Das Fahrzeug, das diese Person als Fahrer:in fährt (oder undefined).
+ * Mit `legKey` wird nur die eine Richtung geprüft – wer nur die Hinfahrt
+ * fährt, darf auf der Rückfahrt woanders mitfahren. Ohne `legKey` zählt
+ * jede Richtung (z.B. für die "kann fahren"-Sperre).
  * @param {Person} person
+ * @param {string} [legKey] "hin" oder "rueck"; weggelassen = beide.
  * @returns {Car | undefined}
  */
-function carDrivenBy(person) {
+function carDrivenBy(person, legKey) {
   const key = (person && person.name ? person.name : "").trim().toLowerCase();
   if (!key) return undefined;
-  return state.cars.find((c) => (c.driver || "").trim().toLowerCase() === key);
+  const keys = legKey ? [legKey] : ["hin", "rueck"];
+  return state.cars.find((c) =>
+    keys.some((k) => carDriverName(c, k).toLowerCase() === key)
+  );
 }
 
 /**
@@ -347,34 +368,40 @@ function windowsOverlap(aFrom, aTo, bFrom, bTo) {
 }
 
 /**
- * Ist die als Fahrer:in eingetragene Person auch fahrberechtigt (canDrive)?
- * Ohne Fahrer:in gilt es als in Ordnung.
- * @param {Car} car
+ * Ist die für eine Richtung eingetragene Fahrer:in auch fahrberechtigt
+ * (canDrive)? Ohne Fahrer:in gilt es als in Ordnung.
+ * @param {Car}    car
+ * @param {string} legKey "hin" oder "rueck"
  * @returns {boolean}
  */
-function driverIsAllowed(car) {
-  if (!car.driver) return true;
-  const person = findPersonByName(car.driver);
+function driverIsAllowed(car, legKey) {
+  const name = carDriverName(car, legKey);
+  if (!name) return true;
+  const person = findPersonByName(name);
   return Boolean(person && person.canDrive);
 }
 
 /**
- * Liefert die IDs aller Fahrzeuge, deren Fahrer:in gleichzeitig ein
- * anderes Fahrzeug mit überlappendem Zeitfenster fährt (Doppelbuchung).
+ * Liefert die IDs aller Fahrzeuge, deren Fahrer:in DIESELBE Richtung eines
+ * anderen Fahrzeugs fährt (Doppelbuchung: jede Richtung wird genau einmal
+ * gefahren – zwei Hinfahrten kann eine Person nicht gleichzeitig fahren).
+ * Hin bei Auto A und Rück bei Auto B ist dagegen erlaubt.
  * @returns {Set<string>}
  */
 function carsWithDriverConflict() {
   const conflicting = new Set();
-  for (let i = 0; i < state.cars.length; i++) {
-    const a = state.cars[i];
-    if (!a.driver) continue;
-    for (let j = i + 1; j < state.cars.length; j++) {
-      const b = state.cars[j];
-      if (!b.driver) continue;
-      if (a.driver.trim().toLowerCase() !== b.driver.trim().toLowerCase()) continue;
-      if (windowsOverlap(a.availableFrom, a.availableTo, b.availableFrom, b.availableTo)) {
-        conflicting.add(a.id);
-        conflicting.add(b.id);
+  for (const legKey of ["hin", "rueck"]) {
+    for (let i = 0; i < state.cars.length; i++) {
+      const a = state.cars[i];
+      const aName = carDriverName(a, legKey).toLowerCase();
+      if (!aName) continue;
+      for (let j = i + 1; j < state.cars.length; j++) {
+        const b = state.cars[j];
+        if (carDriverName(b, legKey).toLowerCase() !== aName) continue;
+        if (windowsOverlap(a.availableFrom, a.availableTo, b.availableFrom, b.availableTo)) {
+          conflicting.add(a.id);
+          conflicting.add(b.id);
+        }
       }
     }
   }
@@ -382,17 +409,18 @@ function carsWithDriverConflict() {
 }
 
 /**
- * Prüft, ob `driverName` als Fahrer:in von `car` zu einer Doppelbuchung
- * führen würde (fährt bereits ein anderes, zeitlich überlappendes Fahrzeug).
- * @param {Car} car @param {string} driverName
+ * Prüft, ob `driverName` als Fahrer:in der Richtung `legKey` von `car` zu
+ * einer Doppelbuchung führen würde (fährt dieselbe Richtung bereits bei einem
+ * anderen, zeitlich überlappenden Fahrzeug).
+ * @param {Car} car @param {string} driverName @param {string} legKey
  * @returns {Car | null} Das kollidierende Fahrzeug oder null.
  */
-function findDriverClash(car, driverName) {
+function findDriverClash(car, driverName, legKey) {
   const key = (driverName || "").trim().toLowerCase();
   if (!key) return null;
   for (const other of state.cars) {
     if (other.id === car.id) continue;
-    if ((other.driver || "").trim().toLowerCase() !== key) continue;
+    if (carDriverName(other, legKey).toLowerCase() !== key) continue;
     if (windowsOverlap(car.availableFrom, car.availableTo, other.availableFrom, other.availableTo)) {
       return other;
     }
@@ -414,7 +442,7 @@ function findDriverClash(car, driverName) {
  */
 function legDriverGap(car, legKey) {
   const legField = legKey === "rueck" ? "carIdRueck" : "carIdHin";
-  const driverName = (car && car.driver ? car.driver : "").trim();
+  const driverName = carDriverName(car, legKey);
   const driverPerson = driverName ? findPersonByName(driverName) : null;
   const passengers = carPassengers(car, legField).filter(
     (p) => !driverPerson || p.id !== driverPerson.id,
@@ -454,9 +482,13 @@ function carEditWarnings(car) {
     }
   }
   if (badFit) issues.push(`${badFit} Zuteilung(en) passen zeitlich nicht mehr`);
-  const driverPerson = (car.driver || "").trim() ? findPersonByName(car.driver) : null;
-  if (driverPerson && !personFitsCarWindow(driverPerson, car)) {
-    issues.push("Reisedaten der Fahrer:in liegen ausserhalb des Verfügbarkeitsfensters");
+  for (const leg of LEGS) {
+    const driverPerson = carDriverName(car, leg.key) ? findPersonByName(carDriverName(car, leg.key)) : null;
+    // Je Richtung zählt nur der Fahrttag der Fahrer:in (Hin = Anreise,
+    // Rück = Abreise) – der muss im Fahrzeugfenster liegen.
+    if (driverPerson && !personLegFitsCar(driverPerson, car, leg.key)) {
+      issues.push(`${leg.label}-Tag der Fahrer:in liegt ausserhalb des Verfügbarkeitsfensters`);
+    }
   }
   return issues.length ? issues.join("; ") : null;
 }
@@ -490,9 +522,10 @@ function autoAssignPeople() {
       .sort((a, b) => (dateToMs(a.travelFrom) || 0) - (dateToMs(b.travelFrom) || 0));
 
     for (const person of peopleToPlace) {
-      const drivenCar = carDrivenBy(person);
+      // Wer DIESE Richtung eines Autos fährt, sitzt dort – auf der anderen
+      // Richtung darf die Person aber woanders mitfahren.
+      const drivenCar = carDrivenBy(person, leg.key);
       const suitableCars = state.cars
-        // Fahrer:innen fahren ihr eigenes Auto – niemals als Mitfahrer:in woanders.
         .filter((car) => !drivenCar || drivenCar.id === car.id)
         .filter((car) => personLegFitsCar(person, car, leg.key))
         // Autos fahren je Richtung genau einmal: der Fahrttag muss exakt passen.
@@ -550,40 +583,50 @@ function collectPlanProblems() {
     }
   }
 
-  // 2) Fahrer:in-Doppelbuchung (dasselbe Fahrzeug-Paar nur einmal melden).
+  // 2) Fahrer:in-Doppelbuchung (jede Fahrer:in nur einmal melden).
   const driverConflicts = carsWithDriverConflict();
   const reportedDrivers = new Set();
   for (const car of state.cars) {
     if (!driverConflicts.has(car.id)) continue;
-    const key = (car.driver || "").trim().toLowerCase();
-    if (reportedDrivers.has(key)) continue;
-    reportedDrivers.add(key);
-    problems.push({
-      type: "driver-conflict",
-      severity: "bad",
-      carId: car.id,
-      message: `${car.driver} fährt mehrere Fahrzeuge im selben Zeitraum`,
-    });
-  }
-
-  // 3) Fahrer:in nicht fahrberechtigt.
-  for (const car of state.cars) {
-    if (car.driver && !driverIsAllowed(car)) {
+    for (const leg of LEGS) {
+      const key = carDriverName(car, leg.key).toLowerCase();
+      if (!key || reportedDrivers.has(key)) continue;
+      reportedDrivers.add(key);
       problems.push({
-        type: "driver-not-allowed",
-        severity: "warn",
+        type: "driver-conflict",
+        severity: "bad",
         carId: car.id,
-        message: `${car.driver} ist als Fahrer:in von ${car.name} eingetragen, aber nicht fahrberechtigt`,
+        message: `${carDriverName(car, leg.key)} fährt dieselbe Richtung bei mehreren Fahrzeugen`,
       });
     }
   }
 
-  // 3b) Fahrer:in ist zugleich Mitfahrer:in in einem anderen Auto – unmöglich,
-  //     denn wer fährt, sitzt in seinem eigenen Fahrzeug.
-  for (const person of state.people) {
-    const drivenCar = carDrivenBy(person);
-    if (!drivenCar) continue;
+  // 3) Fahrer:in nicht fahrberechtigt (je Richtung; dieselbe Person nur einmal).
+  for (const car of state.cars) {
+    const reported = new Set();
     for (const leg of LEGS) {
+      const name = carDriverName(car, leg.key);
+      if (!name || reported.has(name.toLowerCase())) continue;
+      if (!driverIsAllowed(car, leg.key)) {
+        reported.add(name.toLowerCase());
+        problems.push({
+          type: "driver-not-allowed",
+          severity: "warn",
+          carId: car.id,
+          message: `${name} ist als Fahrer:in von ${car.name} eingetragen, aber nicht fahrberechtigt`,
+        });
+      }
+    }
+  }
+
+  // 3b) Fahrer:in ist zugleich Mitfahrer:in in einem anderen Auto – unmöglich,
+  //     denn wer fährt, sitzt auf DIESER Fahrt im eigenen Fahrzeug. Geprüft
+  //     wird je Richtung: Wer nur die Hinfahrt fährt, darf auf der Rückfahrt
+  //     woanders mitfahren.
+  for (const person of state.people) {
+    for (const leg of LEGS) {
+      const drivenCar = carDrivenBy(person, leg.key);
+      if (!drivenCar) continue;
       const carId = person[leg.carField];
       if (carId && carId !== drivenCar.id) {
         const other = state.cars.find((c) => c.id === carId);
@@ -593,7 +636,7 @@ function collectPlanProblems() {
           personId: person.id,
           carId: drivenCar.id,
           legKey: leg.key,
-          message: `${person.name} fährt ${drivenCar.name}, ist aber auf der ${leg.label} als Mitfahrer:in in ${other ? other.name : "einem anderen Auto"} eingetragen`,
+          message: `${person.name} fährt die ${leg.label} von ${drivenCar.name}, ist aber zugleich als Mitfahrer:in in ${other ? other.name : "einem anderen Auto"} eingetragen`,
         });
       }
     }
@@ -613,7 +656,7 @@ function collectPlanProblems() {
         message:
           gap === "missing"
             ? `${car.name}: ${leg.label} hat Mitfahrer:innen, aber keine:n Fahrer:in`
-            : `${car.name}: ${car.driver} fährt die ${leg.label} nicht mit – Reisedaten der Fahrer:in decken die Fahrt nicht ab`,
+            : `${car.name}: ${carDriverName(car, leg.key)} fährt die ${leg.label} nicht mit – Reisedaten der Fahrer:in decken die Fahrt nicht ab`,
       });
     }
   }

@@ -14,7 +14,7 @@ function car(overrides = {}) {
     totalSeats: overrides.totalSeats ?? 5,
     availableFrom: overrides.availableFrom ?? "2026-07-10",
     availableTo: overrides.availableTo ?? "2026-07-20",
-    driver: overrides.driver ?? "",
+    driverHin: overrides.driverHin ?? overrides.driver ?? "", driverRueck: overrides.driverRueck ?? overrides.driver ?? "",
   };
 }
 function person(overrides = {}) {
@@ -141,7 +141,7 @@ test("wouldExceedCapacity zählt die Fahrer:in als Sitzbelegung", () => {
   const assigned = [person({ id: "a", travelFrom: "2026-07-11", travelTo: "2026-07-15" })];
   const candidate = person({ id: "b", travelFrom: "2026-07-11", travelTo: "2026-07-15" });
   // 1 Mitfahrer:in + Kandidat:in (beide am 11.) + Fahrer:in = 3 > 2 Sitze → voll.
-  const withDriver = car({ id: "c1", totalSeats: 2, driver: "Fahra" });
+  const withDriver = car({ id: "c1", totalSeats: 2, driverHin: "Fahra", driverRueck: "Fahra" });
   assert.equal(ctx.wouldExceedCapacity(withDriver, "hin", assigned, candidate), true);
   // Ohne Fahrer:in würden die beiden genau in die 2 Plätze passen.
   const noDriver = car({ id: "c2", totalSeats: 2 });
@@ -256,7 +256,7 @@ test("autoAssignPeople bevorzugt das Fahrzeug mit dem engeren Fenster", () => {
 
 test("carDrivenBy findet das von einer Person gefahrene Auto", () => {
   const { ctx } = createApp();
-  ctx.state.cars = [car({ id: "c1", driver: "Mara" }), car({ id: "c2" })];
+  ctx.state.cars = [car({ id: "c1", driverHin: "Mara", driverRueck: "Mara" }), car({ id: "c2" })];
   ctx.state.people = [person({ id: "p1", name: "Mara", canDrive: true })];
   assert.equal(ctx.carDrivenBy(ctx.state.people[0]).id, "c1");
   assert.equal(ctx.carDrivenBy(person({ name: "Niemand" })), undefined);
@@ -266,7 +266,7 @@ test("autoAssignPeople teilt Fahrer:innen nicht als Mitfahrer:in fremden Autos z
   const { ctx } = createApp();
   ctx.setAdminMode(true);
   ctx.state.cars = [
-    car({ id: "c1", totalSeats: 4, driver: "Mara" }),
+    car({ id: "c1", totalSeats: 4, driverHin: "Mara", driverRueck: "Mara" }),
     car({ id: "c2", totalSeats: 4 }),
   ];
   ctx.state.people = [
@@ -284,14 +284,14 @@ test("autoAssignPeople teilt Fahrer:innen nicht als Mitfahrer:in fremden Autos z
 
 test("legDriverGap: null, wenn eine Richtung keine Mitfahrer:innen hat", () => {
   const { ctx } = createApp();
-  ctx.state.cars = [car({ id: "c1", driver: "Mara" })];
+  ctx.state.cars = [car({ id: "c1", driverHin: "Mara", driverRueck: "Mara" })];
   ctx.state.people = [person({ id: "d", name: "Mara", canDrive: true })];
   assert.equal(ctx.legDriverGap(ctx.state.cars[0], "hin"), null);
 });
 
 test("legDriverGap: 'missing', wenn Mitfahrer:innen ohne Fahrer:in", () => {
   const { ctx } = createApp();
-  ctx.state.cars = [car({ id: "c1", driver: "" })];
+  ctx.state.cars = [car({ id: "c1", driverHin: "", driverRueck: "" })];
   ctx.state.people = [person({ id: "p1", carIdHin: "c1" })];
   assert.equal(ctx.legDriverGap(ctx.state.cars[0], "hin"), "missing");
 });
@@ -299,7 +299,7 @@ test("legDriverGap: 'missing', wenn Mitfahrer:innen ohne Fahrer:in", () => {
 test("legDriverGap: 'uncovered', wenn Reisedaten der Fahrer:in die Fahrt nicht abdecken", () => {
   const { ctx } = createApp();
   // Fahrer:in reist erst ab 15., Mitfahrer:in will schon am 11. hin.
-  ctx.state.cars = [car({ id: "c1", driver: "Mara" })];
+  ctx.state.cars = [car({ id: "c1", driverHin: "Mara", driverRueck: "Mara" })];
   ctx.state.people = [
     person({ id: "d", name: "Mara", canDrive: true, travelFrom: "2026-07-15", travelTo: "2026-07-18" }),
     person({ id: "p1", carIdHin: "c1", travelFrom: "2026-07-11", travelTo: "2026-07-18" }),
@@ -312,7 +312,7 @@ test("legDriverGap: 'uncovered', wenn Reisedaten der Fahrer:in die Fahrt nicht a
 
 test("collectPlanProblems meldet Richtung mit Mitfahrer:innen ohne Fahrer:in", () => {
   const { ctx } = createApp();
-  ctx.state.cars = [car({ id: "c1", driver: "" })];
+  ctx.state.cars = [car({ id: "c1", driverHin: "", driverRueck: "" })];
   ctx.state.people = [person({ id: "p1", carIdHin: "c1" })];
   const problems = ctx.collectPlanProblems();
   assert.ok(
@@ -375,16 +375,16 @@ test("carsWithDriverConflict ist case-insensitive und beachtet Fensterüberlappu
   const { ctx } = createApp();
   // Zwei Fahrzeuge mit gleichen Fahrernamen unterschiedlicher Gross-/Kleinschreibung und überlappenden Fenstern.
   ctx.state.cars = [
-    { id: "c1", name: "A", totalSeats: 4, availableFrom: "2026-07-10", availableTo: "2026-07-20", driver: "Mara" },
-    { id: "c2", name: "B", totalSeats: 4, availableFrom: "2026-07-15", availableTo: "2026-07-25", driver: "mara" },
+    { id: "c1", name: "A", totalSeats: 4, availableFrom: "2026-07-10", availableTo: "2026-07-20", driverHin: "Mara", driverRueck: "Mara" },
+    { id: "c2", name: "B", totalSeats: 4, availableFrom: "2026-07-15", availableTo: "2026-07-25", driverHin: "mara", driverRueck: "mara" },
   ];
   const conflicts = ctx.carsWithDriverConflict();
   assert.ok(conflicts.has("c1") && conflicts.has("c2"), "Doppelbuchung wird trotz unterschiedlicher Schreibweise erkannt");
 
   // Nicht überlappend → kein Konflikt, trotz gleicher Namen.
   ctx.state.cars = [
-    { id: "c3", name: "C", totalSeats: 4, availableFrom: "2026-07-10", availableTo: "2026-07-12", driver: "Anna" },
-    { id: "c4", name: "D", totalSeats: 4, availableFrom: "2026-07-13", availableTo: "2026-07-15", driver: "anna" },
+    { id: "c3", name: "C", totalSeats: 4, availableFrom: "2026-07-10", availableTo: "2026-07-12", driverHin: "Anna", driverRueck: "Anna" },
+    { id: "c4", name: "D", totalSeats: 4, availableFrom: "2026-07-13", availableTo: "2026-07-15", driverHin: "anna", driverRueck: "anna" },
   ];
   const conflicts2 = ctx.carsWithDriverConflict();
   assert.equal(conflicts2.size, 0);
@@ -397,7 +397,7 @@ test("carsWithDriverConflict ist case-insensitive und beachtet Fensterüberlappu
 test("effectiveTravelDate: Fahrer:in bestimmt den Fahrttag", () => {
   const { ctx } = createApp();
   ctx.state.people = [person({ id: "d", name: "Dora", travelFrom: "2026-07-12", travelTo: "2026-07-18", canDrive: true })];
-  ctx.state.cars = [car({ id: "c1", driver: "Dora" })];
+  ctx.state.cars = [car({ id: "c1", driverHin: "Dora", driverRueck: "Dora" })];
   assert.equal(ctx.effectiveTravelDate(ctx.state.cars[0], "hin"), "2026-07-12");
   assert.equal(ctx.effectiveTravelDate(ctx.state.cars[0], "rueck"), "2026-07-18");
 });
@@ -435,7 +435,7 @@ test("effectiveTravelDate: ohne Fahrer:in und Mitfahrer:innen null", () => {
 test("personLegDateMatch: exakter Fahrttag nötig, sobald er feststeht", () => {
   const { ctx } = createApp();
   ctx.state.people = [person({ id: "d", name: "Dora", travelFrom: "2026-07-12", travelTo: "2026-07-18", canDrive: true })];
-  ctx.state.cars = [car({ id: "c1", driver: "Dora" })];
+  ctx.state.cars = [car({ id: "c1", driverHin: "Dora", driverRueck: "Dora" })];
   const c = ctx.state.cars[0];
   assert.ok(ctx.personLegDateMatch(person({ travelFrom: "2026-07-12" }), c, "hin"));
   assert.equal(ctx.personLegDateMatch(person({ travelFrom: "2026-07-13" }), c, "hin"), false);
@@ -454,7 +454,7 @@ test("personLegDateMatch: ohne festen Fahrttag greift die Fensterprüfung", () =
 test("carLegDisableReason: falscher Fahrttag, Fenster, voll", () => {
   const { ctx } = createApp();
   ctx.state.people = [person({ id: "d", name: "Dora", travelFrom: "2026-07-12", travelTo: "2026-07-18", canDrive: true })];
-  ctx.state.cars = [car({ id: "c1", driver: "Dora", totalSeats: 1 })];
+  ctx.state.cars = [car({ id: "c1", driverHin: "Dora", driverRueck: "Dora", totalSeats: 1 })];
   const c = ctx.state.cars[0];
   // Anderer Reisetag als der Fahrttag:
   assert.equal(ctx.carLegDisableReason(c, "hin", person({ travelFrom: "2026-07-13" })), "fährt am 12.07.");
@@ -468,7 +468,7 @@ test("carLegDisableReason: falscher Fahrttag, Fenster, voll", () => {
 test("carEditWarnings warnt, wenn die Fahrer:in ausserhalb des Fahrzeugfensters reist", () => {
   const { ctx } = createApp();
   ctx.state.people = [person({ id: "d", name: "Dora", travelFrom: "2026-07-08", travelTo: "2026-07-18", canDrive: true })];
-  ctx.state.cars = [car({ id: "c1", driver: "Dora", availableFrom: "2026-07-10", availableTo: "2026-07-20" })];
+  ctx.state.cars = [car({ id: "c1", driverHin: "Dora", driverRueck: "Dora", availableFrom: "2026-07-10", availableTo: "2026-07-20" })];
   const warning = ctx.carEditWarnings(ctx.state.cars[0]);
   assert.ok(warning && warning.includes("ausserhalb des Verfügbarkeitsfensters"));
 });
@@ -479,7 +479,7 @@ test("collectPlanProblems meldet date-mismatch mit beiden Fahrttagen", () => {
     person({ id: "d", name: "Dora", travelFrom: "2026-07-12", travelTo: "2026-07-18", canDrive: true }),
     person({ id: "a", name: "Anna", travelFrom: "2026-07-14", travelTo: "2026-07-18", carIdHin: "c1" }),
   ];
-  ctx.state.cars = [car({ id: "c1", name: "Bus", driver: "Dora" })];
+  ctx.state.cars = [car({ id: "c1", name: "Bus", driverHin: "Dora", driverRueck: "Dora" })];
   const problems = ctx.collectPlanProblems();
   const mismatch = problems.find((p) => p.type === "date-mismatch");
   assert.ok(mismatch, "date-mismatch erwartet");
@@ -489,7 +489,7 @@ test("collectPlanProblems meldet date-mismatch mit beiden Fahrttagen", () => {
 test("collectPlanProblems meldet car-window-violated, wenn der Fahrttag ausserhalb liegt", () => {
   const { ctx } = createApp();
   ctx.state.people = [person({ id: "d", name: "Dora", travelFrom: "2026-07-08", travelTo: "2026-07-15", canDrive: true })];
-  ctx.state.cars = [car({ id: "c1", driver: "Dora", availableFrom: "2026-07-10", availableTo: "2026-07-20" })];
+  ctx.state.cars = [car({ id: "c1", driverHin: "Dora", driverRueck: "Dora", availableFrom: "2026-07-10", availableTo: "2026-07-20" })];
   const problems = ctx.collectPlanProblems();
   assert.ok(problems.some((p) => p.type === "car-window-violated" && p.legKey === "hin"));
 });

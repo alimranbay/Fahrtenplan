@@ -87,7 +87,7 @@ function renderCarList() {
   const visibleCars = sortedByName(
     filter
       ? state.cars.filter((car) =>
-          (car.name + " " + (car.driver || "") + " " + (car.comment || "")).toLowerCase().includes(filter))
+          (car.name + " " + (car.driverHin || "") + " " + (car.driverRueck || "") + " " + (car.comment || "")).toLowerCase().includes(filter))
       : state.cars
   );
 
@@ -109,38 +109,42 @@ function renderCarList() {
       const rueckCount = carOccupants(car, "carIdRueck").length;
       const isFull     = hinCount >= seats(car) || rueckCount >= seats(car);
 
-      const driverName = (car.driver || "").trim();
-      // Fahrer:in-Auswahl: nur fahrberechtigte Personen.
-      const driverOptions =
-        `<option value="">– keine Fahrer:in –</option>` +
-        drivers
-          .map((p) => {
-            const selected = p.name.trim().toLowerCase() === driverName.toLowerCase();
-            return `<option value="${escapeHtml(p.name)}" ${selected ? "selected" : ""}>${escapeHtml(p.name)}</option>`;
-          })
-          .join("");
+      // Je Fahrtrichtung eine eigene Fahrer:in-Auswahl – jemand kann hin-
+      // und eine andere Person zurückfahren. Nur fahrberechtigte Personen.
+      let anyDriverUnknown = false;
+      const driverSelects = LEGS.map((leg) => {
+        const legDriver = carDriverName(car, leg.key);
+        const options =
+          `<option value="">– keine Fahrer:in –</option>` +
+          drivers
+            .map((p) => {
+              const selected = p.name.trim().toLowerCase() === legDriver.toLowerCase();
+              return `<option value="${escapeHtml(p.name)}" ${selected ? "selected" : ""}>${escapeHtml(p.name)}</option>`;
+            })
+            .join("");
+        // Fahrer:in ist gesetzt, aber (noch) nicht in der Auswahl (z.B. Import
+        // einer Person, die nicht fahrberechtigt markiert ist).
+        const unknown = legDriver && !drivers.some(
+          (p) => p.name.trim().toLowerCase() === legDriver.toLowerCase()
+        );
+        anyDriverUnknown = anyDriverUnknown || unknown;
+        return `
+          <div class="field" style="min-width:0">
+            <label style="font-size:12px">🚗 ${leg.arrow} ${leg.short}</label>
+            <select onchange="setCarDriver('${car.id}', '${leg.key}', this.value)">
+              ${options}
+              ${unknown ? `<option value="${escapeHtml(legDriver)}" selected>${escapeHtml(legDriver)} (nicht fahrberechtigt)</option>` : ""}
+            </select>
+          </div>`;
+      });
+      const driverSelect = `<div class="two-columns" style="margin:6px 0 0">${driverSelects.join("")}</div>`;
 
-      // Fahrer:in ist gesetzt, aber (noch) nicht in der Auswahl (z.B. Import
-      // einer Person, die nicht fahrberechtigt markiert ist).
-      const driverUnknown = driverName && !drivers.some(
-        (p) => p.name.trim().toLowerCase() === driverName.toLowerCase()
-      );
-
-      const driverSelect = `
-        <div class="field" style="margin:6px 0 0">
-          <label style="font-size:12px">🚗 Fahrer:in</label>
-          <select onchange="setCarDriver('${car.id}', this.value)">
-            ${driverOptions}
-            ${driverUnknown ? `<option value="${escapeHtml(driverName)}" selected>${escapeHtml(driverName)} (nicht fahrberechtigt)</option>` : ""}
-          </select>
-        </div>`;
-
-      const driverWarning = driverUnknown
+      const driverWarning = anyDriverUnknown
         ? `<div class="meta" style="color:var(--warn)">⚠ Fahrer:in ist nicht als fahrberechtigt markiert</div>`
         : "";
 
       const conflictWarning = driverConflicts.has(car.id)
-        ? `<div class="meta" style="color:var(--bad)">⚠ ${escapeHtml(driverName)} fährt im selben Zeitraum ein weiteres Fahrzeug</div>`
+        ? `<div class="meta" style="color:var(--bad)">⚠ Eine Fahrer:in dieses Autos fährt dieselbe Richtung bei einem weiteren Fahrzeug</div>`
         : "";
 
       const commentNote = car.comment
@@ -149,7 +153,7 @@ function renderCarList() {
 
       // Fahrzeuge, die niemandem zugeteilt werden können, deutlich rot markieren.
       const noTimespan = !car.availableFrom || !car.availableTo;
-      const noDriver   = !driverName;
+      const noDriver   = !carDriverName(car, "hin") && !carDriverName(car, "rueck");
       const timespanAlert = noTimespan
         ? `<div class="meta alert" title="Ohne Anreise- und Abreisedatum kann das Fahrzeug niemandem zugeteilt werden.">⛔ Kein Zeitfenster gesetzt</div>`
         : "";
@@ -237,9 +241,7 @@ function renderPersonList() {
              💭 Wunsch: ${escapeHtml(person.carWish)}</div>`
         : "";
 
-      const drivesCar = state.cars.find(
-        (c) => (c.driver || "").trim().toLowerCase() === person.name.trim().toLowerCase()
-      );
+      const drivesCar = carDrivenBy(person);
       const canDriveLocked = Boolean(drivesCar);
       const lockNote = canDriveLocked
         ? ` 🔒 (fährt ${escapeHtml(drivesCar.name.split("–")[0].trim())})`
@@ -383,9 +385,10 @@ function buildLane(car, colorIndex, msToPercent, tickWidthPercent) {
   const legCounts = {};
   const legOver = {};
   const legDriverMissing = {};
-  const driverOccupant = carDriverOccupant(car);
-  const driverId = driverOccupant ? driverOccupant.id : null;
   for (const leg of LEGS) {
+    // Fahrer:in je Richtung – Hin und Rück können verschiedene Personen fahren.
+    const driverOccupant = carDriverOccupant(car, leg.key);
+    const driverId = driverOccupant ? driverOccupant.id : null;
     const passengers = carPassengers(car, leg.carField);
     // Anzeige/Warnung nach tatsächlichem Sitzbedarf pro Fahrttag (Fahrer:in zählt mit).
     legCounts[leg.key] = peakSeatsOnLeg(car, leg.key);
@@ -397,11 +400,7 @@ function buildLane(car, colorIndex, msToPercent, tickWidthPercent) {
       // Ein Balken je Richtung an genau dem Reisetag dieser Richtung.
       items.push({ person, leg, over: legOver[leg.key], dateMs: legTravelMs(person, leg.key), isDriver: false });
     }
-  }
-
-  // Fahrer:in fährt beide Richtungen – je ein Einzeltag-Block pro Richtung.
-  if (driverOccupant) {
-    for (const leg of LEGS) {
+    if (driverOccupant) {
       items.push({
         person: driverOccupant,
         leg,
@@ -458,10 +457,20 @@ function buildLane(car, colorIndex, msToPercent, tickWidthPercent) {
     })
     .join(" · ");
 
-  const driverName = (car.driver || "").trim();
-  const driverLabel = driverName
-    ? `<div class="lane-driver">🚗 ${escapeHtml(driverName.split("–")[0].trim())}</div>`
-    : "";
+  // Fahrer:in-Label: eine Person für beide Richtungen → nur der Name;
+  // verschiedene (oder nur eine Richtung besetzt) → mit Richtungspfeilen.
+  const hinDriver   = carDriverName(car, "hin");
+  const rueckDriver = carDriverName(car, "rueck");
+  const firstWord = (n) => n.split("–")[0].trim();
+  let driverLabel = "";
+  if (hinDriver && hinDriver.toLowerCase() === rueckDriver.toLowerCase()) {
+    driverLabel = `<div class="lane-driver">🚗 ${escapeHtml(firstWord(hinDriver))}</div>`;
+  } else if (hinDriver || rueckDriver) {
+    const parts = [];
+    if (hinDriver)   parts.push(`→ ${escapeHtml(firstWord(hinDriver))}`);
+    if (rueckDriver) parts.push(`← ${escapeHtml(firstWord(rueckDriver))}`);
+    driverLabel = `<div class="lane-driver">🚗 ${parts.join(" · ")}</div>`;
+  }
 
   return `
     <div class="lane" style="min-height:${laneHeightPx}px">

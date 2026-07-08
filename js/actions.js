@@ -53,7 +53,8 @@ function addCar() {
     totalSeats,
     availableFrom,
     availableTo,
-    driver:        "",
+    driverHin:     "",
+    driverRueck:   "",
     comment:       "",
     // Wie bei addPerson: Im Admin-Modus wird oft für andere erfasst – das
     // Fahrzeug bleibt dann ohne Besitz. Es wird automatisch dem Gerät der
@@ -144,11 +145,12 @@ function addPerson() {
       pinnedRueck: chosen.rueck ? (chosen.rueck === person.carIdRueck ? person.pinnedRueck : true) : false,
     });
     // Fahrer:in-Verweise (per Name) mitziehen, falls sich der Name geändert
-    // hat – sonst zeigte car.driver auf den alten, nicht mehr existierenden Namen.
+    // hat – sonst zeigten die Fahrer:in-Felder auf den alten Namen.
     const oldKey = previousName.trim().toLowerCase();
     if (oldKey !== name.trim().toLowerCase()) {
       for (const car of state.cars) {
-        if ((car.driver || "").trim().toLowerCase() === oldKey) car.driver = name;
+        if ((car.driverHin || "").trim().toLowerCase() === oldKey) car.driverHin = name;
+        if ((car.driverRueck || "").trim().toLowerCase() === oldKey) car.driverRueck = name;
       }
     }
     cancelPersonEdit();
@@ -286,7 +288,8 @@ function deletePerson(/** @type {string} */ personId) {
   // verknüpft, nicht über die ID).
   const goneKey = person.name.trim().toLowerCase();
   for (const car of state.cars) {
-    if ((car.driver || "").trim().toLowerCase() === goneKey) car.driver = "";
+    if ((car.driverHin || "").trim().toLowerCase() === goneKey) car.driverHin = "";
+    if ((car.driverRueck || "").trim().toLowerCase() === goneKey) car.driverRueck = "";
   }
   commit();
 }
@@ -344,11 +347,12 @@ function assignPersonToCarLeg(personId, legKey, carId) {
   const car = state.cars.find((c) => c.id === carId);
   if (!car) return;
 
-  // Wer ein anderes Auto fährt, kann dort nicht als Mitfahrer:in eingetragen werden.
-  const drivenCar = carDrivenBy(person);
+  // Wer DIESE Richtung eines anderen Autos fährt, kann hier nicht mitfahren
+  // (die andere Richtung bleibt frei – Hin fahren, Rück mitfahren ist ok).
+  const drivenCar = carDrivenBy(person, leg.key);
   if (drivenCar && drivenCar.id !== carId) {
     return showToast(
-      `${person.name} fährt ${drivenCar.name} und kann nicht zusätzlich in ${car.name} mitfahren`,
+      `${person.name} fährt die ${leg.label} von ${drivenCar.name} und kann nicht zusätzlich in ${car.name} mitfahren`,
       true
     );
   }
@@ -388,9 +392,7 @@ function setPersonCanDrive(/** @type {string} */ personId, /** @type {boolean} *
   // Solange sie ein Auto fährt, ist die Checkbox gesperrt – wir erklären das
   // per Toast und stellen den Haken durch ein Neu-Zeichnen wieder her.
   if (!value) {
-    const drivenCar = state.cars.find(
-      (c) => (c.driver || "").trim().toLowerCase() === person.name.trim().toLowerCase()
-    );
+    const drivenCar = carDrivenBy(person);
     if (drivenCar) {
       showToast(
         `${person.name} fährt ${drivenCar.name} – „kann fahren" lässt sich erst abwählen, ` +
@@ -411,15 +413,19 @@ function setPersonCanDrive(/** @type {string} */ personId, /** @type {boolean} *
  * Erlaubt nur fahrberechtigte Personen und verhindert Doppelbuchungen
  * (dieselbe Fahrer:in auf zwei zeitlich überlappenden Fahrzeugen).
  * @param {string} carId
+ * @param {string} legKey "hin" oder "rueck" – Hin- und Rückfahrt können
+ *   verschiedene Fahrer:innen haben.
  * @param {string} driverName
  */
-function setCarDriver(carId, driverName) {
+function setCarDriver(carId, legKey, driverName) {
   const car = state.cars.find((c) => c.id === carId);
-  if (!car) return;
+  const leg = LEGS.find((l) => l.key === legKey);
+  if (!car || !leg) return;
+  const driverField = legKey === "rueck" ? "driverRueck" : "driverHin";
 
   const name = (driverName || "").trim();
   if (!name) {
-    car.driver = "";
+    car[driverField] = "";
     commit();
     return;
   }
@@ -429,47 +435,46 @@ function setCarDriver(carId, driverName) {
     return showToast(`${name} ist nicht als fahrberechtigt markiert`, true);
   }
 
-  const clash = findDriverClash(car, name);
+  const clash = findDriverClash(car, name, legKey);
   if (clash) {
     // Statt zu blockieren: nachfragen und die Fahrer:in vom bisherigen Auto
     // auf dieses umziehen. (In Tests ohne confirm() gilt es als bestätigt.)
     const proceed =
       typeof confirm !== "function" ||
       confirm(
-        `${name} fährt bereits „${clash.name}" im selben Zeitraum.\n\n` +
-        `Wenn du fortfährst, wird ${name} dort als Fahrer:in entfernt und ` +
-        `stattdessen „${car.name}" zugewiesen.`
+        `${name} fährt die ${leg.label} bereits bei „${clash.name}".\n\n` +
+        `Wenn du fortfährst, wird ${name} dort als ${leg.label}-Fahrer:in entfernt ` +
+        `und stattdessen „${car.name}" zugewiesen.`
       );
     if (!proceed) return;
-    clash.driver = "";
+    clash[driverField] = "";
   }
 
-  car.driver = person.name;
+  car[driverField] = person.name;
 
-  // Wer dieses Auto fährt, kann nicht zugleich in einem anderen Auto mitfahren.
-  // Solche widersprüchlichen Mitfahr-Zuteilungen lösen wir automatisch.
+  // Wer diese Richtung fährt, sitzt auf dieser Fahrt im eigenen Auto: eine
+  // Mitfahrt in einem FREMDEN Auto wird gelöst, die eigene Zuteilung gesetzt.
+  // Die andere Richtung bleibt unberührt (Hin fahren, Rück mitfahren ist ok).
   let clearedElsewhere = 0;
-  for (const leg of LEGS) {
-    const assignedCarId = person[leg.carField];
-    if (assignedCarId && assignedCarId !== car.id) {
-      person[leg.carField] = null;
-      person[leg.pinField] = false;
-      clearedElsewhere++;
-    }
+  const assignedCarId = person[leg.carField];
+  if (assignedCarId && assignedCarId !== car.id) {
+    clearedElsewhere++;
   }
+  person[leg.carField] = car.id;
+  person[leg.pinField] = true;
 
   commit();
   const notes = [];
   if (clash) notes.push(`bisher Fahrer:in von „${clash.name}"`);
-  if (clearedElsewhere) notes.push("bisherige Mitfahrt in einem anderen Auto wurde gelöst");
+  if (clearedElsewhere) notes.push(`bisherige ${leg.label}-Mitfahrt in einem anderen Auto wurde gelöst`);
   // Die Fahrer:in belegt selbst einen Sitz – bei einem bereits vollen Auto
   // entsteht so eine Überbelegung, auf die wir (wie beim Bearbeiten) hinweisen.
   const warn = carEditWarnings(car);
   if (warn) notes.push(`Achtung: ${warn}`);
   showToast(
     notes.length
-      ? `${person.name} fährt jetzt ${car.name} · ${notes.join(" · ")}`
-      : `${person.name} fährt ${car.name}`,
+      ? `${person.name} fährt jetzt die ${leg.label} von ${car.name} · ${notes.join(" · ")}`
+      : `${person.name} fährt die ${leg.label} von ${car.name}`,
     Boolean(warn)
   );
 }
@@ -557,9 +562,9 @@ function buildPlanCsv() {
   const lines = [];
 
   lines.push("#AUTOS");
-  lines.push(row(["Name", "Plätze", "Verfügbar von", "Verfügbar bis", "Fahrer", "Kommentar"]));
+  lines.push(row(["Name", "Plätze", "Verfügbar von", "Verfügbar bis", "Fahrer Hin", "Fahrer Rück", "Kommentar"]));
   for (const car of state.cars) {
-    lines.push(row([car.name, car.totalSeats, car.availableFrom, car.availableTo, car.driver, car.comment]));
+    lines.push(row([car.name, car.totalSeats, car.availableFrom, car.availableTo, car.driverHin, car.driverRueck, car.comment]));
   }
 
   lines.push("");
@@ -574,7 +579,7 @@ function buildPlanCsv() {
       person.travelTo,
       nameOfCar(person.carIdHin),
       nameOfCar(person.carIdRueck),
-      car ? car.driver : "",
+      car ? (carDriverName(car, "hin") || carDriverName(car, "rueck")) : "",
       person.canDrive ? "ja" : "nein",
     ]));
   }
@@ -947,6 +952,16 @@ function applyCarRows(rows) {
   const seatsCol = findColumnIndex(headerRow, ["platz", "plätze", "plaetze", "sitz", "seats", "anzahl"]);
   const fromCol  = findColumnIndex(headerRow, ["von", "ab", "verfügbar", "from"]);
   const toCol    = findColumnIndex(headerRow, ["bis", "to"]);
+  // Erst die richtungs-spezifischen Spalten suchen; nur wenn es KEINE gibt,
+  // gilt die alte einzelne "Fahrer"-Spalte für beide Richtungen. (Reihenfolge
+  // wichtig: "Fahrer Hin" enthält auch das Wort "fahrer".)
+  const hinSpecific    = findColumnIndex(headerRow, ["fahrer hin"]);
+  const rueckSpecific  = findColumnIndex(headerRow, ["fahrer rück", "fahrer rueck"]);
+  const legacyDriver   = hinSpecific === -1 && rueckSpecific === -1
+    ? findColumnIndex(headerRow, ["fahrer"])
+    : -1;
+  const driverHinCol   = hinSpecific   !== -1 ? hinSpecific   : legacyDriver;
+  const driverRueckCol = rueckSpecific !== -1 ? rueckSpecific : legacyDriver;
   const commentCols = headerRow
     .map((title, index) => ({ title: title.trim().toLowerCase(), index }))
     .filter(({ title }) => ["kommentar", "bemerkung", "comment", "notiz"].some((k) => title.includes(k)))
@@ -980,7 +995,8 @@ function applyCarRows(rows) {
       totalSeats:    seatsCol !== -1 ? Math.max(2, Number(row[seatsCol]) || 2) : 2,
       availableFrom: fromCol !== -1 ? normalizeDate(row[fromCol]) : "",
       availableTo:   toCol   !== -1 ? normalizeDate(row[toCol])   : "",
-      driver:        "",
+      driverHin:     driverHinCol   !== -1 ? (row[driverHinCol]   || "").trim() : "",
+      driverRueck:   driverRueckCol !== -1 ? (row[driverRueckCol] || "").trim() : "",
       comment,
       ownerToken:    "",
     });
@@ -1075,8 +1091,10 @@ function applyPlanPeopleRows(rows) {
         if (!wishes.includes(carName)) wishes.push(carName);
         continue;
       }
-      // Fahrer:in am Fahrzeug hinterlegen (erste Nennung gewinnt).
-      if (driver && !car.driver) car.driver = driver;
+      // Fahrer:in am Fahrzeug hinterlegen (erste Nennung gewinnt, beide
+      // Richtungen – die alte Personen-Spalte kennt keine Trennung).
+      if (driver && !car.driverHin) car.driverHin = driver;
+      if (driver && !car.driverRueck) car.driverRueck = driver;
 
       const assigned = state.people.filter((p) => p[leg.carField] === car.id);
       if (wouldExceedCapacity(car, leg.key, assigned, person)) {

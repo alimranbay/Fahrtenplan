@@ -40,16 +40,22 @@ function serializeState() {
  * @param {any} raw
  */
 function fillStateFrom(raw) {
-  state.cars = (raw.cars || []).map((car) => ({
-    id:            car.id || generateId(),
-    name:          car.name || "Fahrzeug",
-    totalSeats:    Number(car.totalSeats) || 2,
-    availableFrom: car.availableFrom || "",
-    availableTo:   car.availableTo   || "",
-    driver:        car.driver  || "",
-    comment:       car.comment || "",
-    ownerToken:    car.ownerToken || "",
-  }));
+  state.cars = (raw.cars || []).map((car) => {
+    // Abwärtskompatibel: früher gab es EINE Fahrer:in (driver) für beide
+    // Richtungen. Fehlen die neuen Felder, fährt sie weiterhin hin UND zurück.
+    const legacyDriver = car.driver || "";
+    return {
+      id:            car.id || generateId(),
+      name:          car.name || "Fahrzeug",
+      totalSeats:    Number(car.totalSeats) || 2,
+      availableFrom: car.availableFrom || "",
+      availableTo:   car.availableTo   || "",
+      driverHin:     car.driverHin   !== undefined ? (car.driverHin   || "") : legacyDriver,
+      driverRueck:   car.driverRueck !== undefined ? (car.driverRueck || "") : legacyDriver,
+      comment:       car.comment || "",
+      ownerToken:    car.ownerToken || "",
+    };
+  });
   state.people = (raw.people || []).map((person) => {
     // Abwärtskompatibel: früher gab es nur ein Fahrzeug (carId) und ein
     // Fixier-Flag (isPinned) für die ganze Reise. Fehlen die neuen Felder,
@@ -94,8 +100,11 @@ function pruneDanglingReferences() {
   }
   const personNames = new Set(state.people.map((p) => p.name.trim().toLowerCase()));
   for (const car of state.cars) {
-    if (car.driver && !personNames.has(car.driver.trim().toLowerCase())) {
-      car.driver = "";
+    if (car.driverHin && !personNames.has(car.driverHin.trim().toLowerCase())) {
+      car.driverHin = "";
+    }
+    if (car.driverRueck && !personNames.has(car.driverRueck.trim().toLowerCase())) {
+      car.driverRueck = "";
     }
   }
 }

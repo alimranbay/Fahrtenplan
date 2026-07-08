@@ -107,6 +107,10 @@ function initDb(dbPath) {
   // einmalige Backfill unten erkennt, welche Zeilen noch nicht migriert sind.
   ensureColumn(db, "people", "canDrive", "INTEGER NOT NULL DEFAULT 0");
   ensureColumn(db, "cars", "driver", "TEXT NOT NULL DEFAULT ''");
+  // Getrennte Fahrer:innen je Richtung; NULL-fähig, damit das Backfill unten
+  // erkennt, welche Zeilen noch nicht von der Einzel-Fahrer:in migriert sind.
+  ensureColumn(db, "cars", "driverHin", "TEXT");
+  ensureColumn(db, "cars", "driverRueck", "TEXT");
   ensureColumn(db, "cars", "comment", "TEXT NOT NULL DEFAULT ''");
   ensureColumn(db, "cars", "ownerToken", "TEXT NOT NULL DEFAULT ''");
   ensureColumn(db, "people", "carIdHin", "TEXT");
@@ -127,6 +131,10 @@ function initDb(dbPath) {
       WHERE pinnedHin IS NULL;
     UPDATE people SET pinnedRueck = isPinned
       WHERE pinnedRueck IS NULL;
+    UPDATE cars SET driverHin = driver
+      WHERE driverHin IS NULL;
+    UPDATE cars SET driverRueck = driver
+      WHERE driverRueck IS NULL;
   `);
   return db;
 }
@@ -158,7 +166,8 @@ function readState(db) {
     totalSeats: Number(row.totalSeats),
     availableFrom: row.availableFrom,
     availableTo: row.availableTo,
-    driver: row.driver,
+    driverHin: row.driverHin || "",
+    driverRueck: row.driverRueck || "",
     comment: row.comment,
     ownerToken: row.ownerToken || "",
   }));
@@ -194,8 +203,8 @@ function replaceState(db, incoming) {
   }
 
   const insertCar = db.prepare(
-    `INSERT INTO cars (id, name, totalSeats, availableFrom, availableTo, driver, comment, ownerToken, ord)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    `INSERT INTO cars (id, name, totalSeats, availableFrom, availableTo, driverHin, driverRueck, comment, ownerToken, ord)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   );
   const insertPerson = db.prepare(
     `INSERT INTO people (id, name, travelFrom, travelTo, carIdHin, carIdRueck, pinnedHin, pinnedRueck, canDrive, carWish, ownerToken, ord)
@@ -207,13 +216,17 @@ function replaceState(db, incoming) {
     db.exec("DELETE FROM cars");
     db.exec("DELETE FROM people");
     cars.forEach((car, index) => {
+      // Abwärtskompatibel: akzeptiert auch die alte Einzel-Fahrer:in (driver).
+      const driverHin = car.driverHin !== undefined ? car.driverHin : car.driver;
+      const driverRueck = car.driverRueck !== undefined ? car.driverRueck : car.driver;
       insertCar.run(
         String(car.id || ""),
         String(car.name || "Fahrzeug"),
         Number(car.totalSeats) || 2,
         String(car.availableFrom || ""),
         String(car.availableTo || ""),
-        String(car.driver || ""),
+        String(driverHin || ""),
+        String(driverRueck || ""),
         String(car.comment || ""),
         String(car.ownerToken || ""),
         index

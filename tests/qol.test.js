@@ -14,7 +14,7 @@ function car(overrides = {}) {
     totalSeats: overrides.totalSeats ?? 5,
     availableFrom: overrides.availableFrom ?? "2026-07-10",
     availableTo: overrides.availableTo ?? "2026-07-20",
-    driver: overrides.driver ?? "",
+    driverHin: overrides.driverHin ?? overrides.driver ?? "", driverRueck: overrides.driverRueck ?? overrides.driver ?? "",
     comment: overrides.comment ?? "",
   };
 }
@@ -65,7 +65,7 @@ test("collectPlanProblems: erkennt Überbelegung", () => {
 
 test("collectPlanProblems: Fahrer:in belegt einen Sitz und kann Überbelegung auslösen", () => {
   const { ctx } = createApp();
-  ctx.state.cars = [car({ id: "c1", totalSeats: 2, driver: "Fahra" })]; // 2 Plätze, Fahrer:in belegt einen
+  ctx.state.cars = [car({ id: "c1", totalSeats: 2, driverHin: "Fahra", driverRueck: "Fahra" })]; // 2 Plätze, Fahrer:in belegt einen
   ctx.state.people = [
     person({ id: "d", name: "Fahra", canDrive: true, travelFrom: "2026-07-10", travelTo: "2026-07-20" }),
     person({ id: "a", carIdHin: "c1", travelFrom: "2026-07-11", travelTo: "2026-07-15" }),
@@ -103,7 +103,7 @@ test("collectPlanProblems: Rückfahrt mit späterem Auto ist kein zeitlicher Feh
 
 test("collectPlanProblems: Fahrer:in als Mitfahrer:in in einem anderen Auto", () => {
   const { ctx } = createApp();
-  ctx.state.cars = [car({ id: "c1", driver: "Mara" }), car({ id: "c2" })];
+  ctx.state.cars = [car({ id: "c1", driverHin: "Mara", driverRueck: "Mara" }), car({ id: "c2" })];
   ctx.state.people = [
     person({ id: "m", name: "Mara", canDrive: true, carIdHin: "c2", carIdRueck: "c1" }),
   ];

@@ -318,7 +318,8 @@ function renderMyTrips(personId) {
   const legHtml = LEGS.map((leg) => {
     const car = state.cars.find((c) => c.id === person[leg.carField]);
     const carText = car ? escapeHtml(car.name) : "noch nicht zugeteilt";
-    const driver = car && car.driver ? `<div class="meta">🚗 Fahrer:in: ${escapeHtml(car.driver)}</div>` : "";
+    const legDriver = car ? carDriverName(car, leg.key) : "";
+    const driver = legDriver ? `<div class="meta">🚗 Fahrer:in: ${escapeHtml(legDriver)}</div>` : "";
     return `<div class="card">
         <div class="name">${leg.arrow} ${leg.label}</div>
         <div class="meta">Fahrzeug: ${carText}</div>
@@ -443,7 +444,10 @@ byId("#btnIdentityConfirm").onclick = () => {
   // keinen eigenen "Wer bist du?"-Dialog – die Fahrer:in IST die Zuordnung.
   const nameKey = person.name.trim().toLowerCase();
   for (const car of state.cars) {
-    if ((car.driver || "").trim().toLowerCase() === nameKey) {
+    const drivesLeg =
+      (car.driverHin || "").trim().toLowerCase() === nameKey ||
+      (car.driverRueck || "").trim().toLowerCase() === nameKey;
+    if (drivesLeg) {
       car.ownerToken = myOwnerToken;
     }
   }

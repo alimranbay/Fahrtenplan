@@ -53,7 +53,9 @@ test("replaceState + readState: Fahrzeuge und Personen überstehen den Umweg üb
 
   const state = readState(db);
   assert.equal(state.cars.length, 1);
-  assert.equal(state.cars[0].driver, "Lea");
+  // Alte Einzel-Fahrer:in (driver) wird auf beide Richtungen übernommen.
+  assert.equal(state.cars[0].driverHin, "Lea");
+  assert.equal(state.cars[0].driverRueck, "Lea");
   assert.equal(state.cars[0].totalSeats, 7);
   assert.equal(state.people[0].carIdHin, "c1");
   assert.equal(state.people[0].carIdRueck, "c1");

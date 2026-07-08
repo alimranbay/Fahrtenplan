@@ -13,9 +13,9 @@ function loadDemoData() {
     // Die Demo bildet darum zwei Reisegruppen (Anreise 10. bzw. 11.) plus
     // Miriam, die mit der einen Gruppe hin- und der anderen zurückfährt.
     cars: [
-      { name: "Roberto – VW Bus",    totalSeats: 7, availableFrom: day(10), availableTo: day(13), driver: "Roberto" },
-      { name: "Charlotte – Kombi",   totalSeats: 5, availableFrom: day(11), availableTo: day(14), driver: "Charlotte" },
-      { name: "Paolo – Limousine",   totalSeats: 4, availableFrom: day(10), availableTo: day(14), driver: "Paolo" },
+      { name: "Roberto – VW Bus",    totalSeats: 7, availableFrom: day(10), availableTo: day(13), driverHin: "Roberto", driverRueck: "Roberto" },
+      { name: "Charlotte – Kombi",   totalSeats: 5, availableFrom: day(11), availableTo: day(14), driverHin: "Charlotte", driverRueck: "Charlotte" },
+      { name: "Paolo – Limousine",   totalSeats: 4, availableFrom: day(10), availableTo: day(14), driverHin: "Paolo", driverRueck: "Paolo" },
     ],
     people: [
       { name: "Roberto",   travelFrom: day(10), travelTo: day(13), canDrive: true },
