@@ -159,7 +159,6 @@ function createApp() {
     globalThis.DEFAULT_TRAVEL_YEAR = DEFAULT_TRAVEL_YEAR;
     globalThis.STORAGE_KEY = STORAGE_KEY;
     globalThis.LEGS = LEGS;
-    globalThis.uiState = uiState;
   `;
 
   const combined = LOAD_ORDER
