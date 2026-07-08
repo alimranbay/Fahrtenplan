@@ -654,6 +654,9 @@ byId("#btnTheme").onclick = () => {
 // Tab-Umschaltung zwischen Fahrzeugen und Personen.
 document.querySelectorAll(".tab").forEach((tab) => {
   tab.onclick = () => {
+    // Sind die Listen eingeklappt, klappt ein Tab-Klick sie wieder auf –
+    // sonst wechselte man einen unsichtbaren Bereich.
+    if (document.body.classList.contains("lists-collapsed")) setListsCollapsed(false);
     document.querySelectorAll(".tab").forEach((t) => t.classList.remove("active"));
     document.querySelectorAll(".pane").forEach((p) => p.classList.remove("active"));
     tab.classList.add("active");

@@ -260,3 +260,123 @@ test("renderUnassignedBar nutzt Fahrttag-Gründe in den Optionen", () => {
   const html = ctx.byId("#unassignedBar").innerHTML;
   assert.ok(html.includes("fährt am 12.07."), "Grund im Dropdown: " + html);
 });
+
+// ---------------------------------------------------------------------
+//  Robustheit gegen sehr lange / gefährliche Eingaben
+//  Frei eingebbare Felder (Namen, Wünsche, Kommentare, Fahrer:in) dürfen
+//  das Rendern weder zum Absturz bringen noch HTML einschleusen, und der
+//  Inhalt darf nicht still verschluckt werden.
+// ---------------------------------------------------------------------
+const fs = require("node:fs");
+const path = require("node:path");
+
+const XSS = '<script>alert("x")</script>';
+/** Ein sehr langer, umbruchloser Text mit gefährlichen HTML-Zeichen + Marker. */
+function longEvil(marker) {
+  return marker + "-" + "L".repeat(5000) + XSS + "&\"<>";
+}
+
+function seedEvilPlan(ctx) {
+  ctx.state.cars = [
+    {
+      id: "c1",
+      name: longEvil("CARNAME"),
+      totalSeats: 4,
+      availableFrom: "2026-07-10",
+      availableTo: "2026-07-20",
+      driverHin: longEvil("DRIVER"),
+      driverRueck: longEvil("DRIVER"),
+      comment: longEvil("COMMENT"),
+    },
+  ];
+  ctx.state.people = [
+    {
+      id: "p1",
+      name: longEvil("PNAME"),
+      travelFrom: "2026-07-11",
+      travelTo: "2026-07-13",
+      carIdHin: "c1",
+      carIdRueck: "c1",
+      pinnedHin: true,
+      pinnedRueck: true,
+      canDrive: false,
+      carWish: longEvil("WISH"),
+    },
+    // Eine unzugeteilte Person, damit die "Nicht zugeteilt"-Leiste mitläuft.
+    {
+      id: "p2",
+      name: longEvil("OPEN"),
+      travelFrom: "2026-07-12",
+      travelTo: "2026-07-14",
+      carIdHin: null,
+      carIdRueck: null,
+      pinnedHin: false,
+      pinnedRueck: false,
+      canDrive: false,
+      carWish: "",
+    },
+  ];
+}
+
+/** Sammelt das erzeugte HTML aller Bereiche zu einem String. */
+function renderedHtml(ctx) {
+  return [
+    "#carListContainer", "#personListContainer", "#boardBody",
+    "#unassignedBar", "#personCarHinSelect", "#personCarRueckSelect",
+  ].map((sel) => ctx.byId(sel).innerHTML).join("\n");
+}
+
+test("Robustheit: sehr lange, gefährliche Eingaben bringen das Rendern nicht zum Absturz", () => {
+  const { ctx } = createApp();
+  seedEvilPlan(ctx);
+  assert.doesNotThrow(() => ctx.renderEverything());
+});
+
+test("Robustheit: lange Eingaben werden HTML-escaped (keine Skript-Injektion)", () => {
+  const { ctx } = createApp();
+  seedEvilPlan(ctx);
+  ctx.renderEverything();
+  const html = renderedHtml(ctx);
+  // Der rohe <script>-Tag darf nirgends unescaped auftauchen …
+  assert.doesNotMatch(html, /<script>/, "roher <script>-Tag darf nicht durchrutschen");
+  // … sondern nur in entschärfter Form.
+  assert.match(html, /&lt;script&gt;/, "gefährliche Zeichen werden escaped");
+});
+
+test("Robustheit: langer Inhalt wird nicht stillschweigend abgeschnitten", () => {
+  const { ctx } = createApp();
+  seedEvilPlan(ctx);
+  ctx.renderEverything();
+  const html = renderedHtml(ctx);
+  // Marker aus allen Feldern müssen ankommen (nichts verschluckt).
+  for (const marker of ["CARNAME", "PNAME", "WISH", "COMMENT", "OPEN"]) {
+    assert.ok(html.includes(marker), `Feld-Marker ${marker} fehlt im Ausgabe-HTML`);
+  }
+  // Der lange, umbruchlose Block bleibt vollständig erhalten.
+  assert.ok(html.includes("L".repeat(5000)), "langer Text wurde gekürzt");
+});
+
+test("Robustheit: Anführungszeichen in Namen sprengen keine Attribute", () => {
+  const { ctx } = createApp();
+  ctx.state.cars = [
+    { id: "c1", name: 'A" onerror="x', totalSeats: 4, availableFrom: "2026-07-10", availableTo: "2026-07-20", driverHin: "", driverRueck: "" },
+  ];
+  ctx.state.people = [
+    { id: "p1", name: 'B" onclick="y', travelFrom: "2026-07-11", travelTo: "2026-07-13", carIdHin: "c1", carIdRueck: "c1", pinnedHin: true, pinnedRueck: true, carWish: "" },
+  ];
+  ctx.renderEverything();
+  const html = renderedHtml(ctx);
+  // Das " im Namen muss escaped sein, sonst bräche es aus title="…" aus.
+  assert.doesNotMatch(html, /onerror="x/, "Attribut-Ausbruch über Auto-Namen");
+  assert.doesNotMatch(html, /onclick="y/, "Attribut-Ausbruch über Personen-Namen");
+  assert.match(html, /&quot;/, "Anführungszeichen werden escaped");
+});
+
+test("Robustheit: CSS bricht lange, umbruchlose Eingaben um (kein seitliches Sprengen)", () => {
+  const css = fs.readFileSync(path.join(__dirname, "..", "fahrtenplaner.css"), "utf8");
+  // Die Text-Container der Listen brechen notfalls im Wort um.
+  assert.match(css, /overflow-wrap:\s*anywhere/, "overflow-wrap: anywhere fehlt für lange Eingaben");
+  for (const sel of ["#carListContainer", "#personListContainer", ".unassigned-person", ".combo-list"]) {
+    assert.ok(css.includes(sel), `Umbruch-Regel deckt ${sel} nicht ab`);
+  }
+});
