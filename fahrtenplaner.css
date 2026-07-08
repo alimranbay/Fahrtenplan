@@ -439,10 +439,11 @@ aside { border-right: 1px solid var(--line); overflow-y: auto; background: var(-
   padding: 0 6px;
   white-space: nowrap;
   overflow: hidden;
-  cursor: default;
+  cursor: pointer;
   border: 1px solid rgba(0, 0, 0, .25);
 }
 .passenger-bar:hover             { filter: brightness(1.08); z-index: 3 }
+.passenger-bar:focus-visible     { outline: 2px solid var(--accent); outline-offset: 1px; z-index: 3 }
 .passenger-bar.leg-rueck         { background: var(--accent); color: var(--bar-ink) }
 .passenger-bar.over-capacity     { background: var(--bad); color: #fff }
 .passenger-bar.bad-fit           { outline: 2px solid var(--warn); outline-offset: -1px }

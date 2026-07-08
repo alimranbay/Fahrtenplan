@@ -135,7 +135,7 @@ function scrollEditFormIntoView(kind) {
 // =====================================================================
 const OVERLAY_SELECTORS = [
   "#backupOverlay", "#feedbackOverlay", "#problemOverlay",
-  "#identityOverlay", "#myTripsOverlay",
+  "#identityOverlay", "#myTripsOverlay", "#personDetailOverlay",
 ];
 const FOCUSABLE_SELECTOR =
   'button, input, select, textarea, a[href], [tabindex]:not([tabindex="-1"])';
@@ -290,6 +290,59 @@ byId("#btnCloseProblems").onclick = () => closeOverlay(byId("#problemOverlay"));
 // ---------- Meine Fahrten (schreibgeschützt) ----------
 byId("#btnMyTrips").onclick      = () => openMyTripsOverlay("");
 byId("#btnCloseMyTrips").onclick = () => closeOverlay(byId("#myTripsOverlay"));
+
+// ---------- Personen-Details (Klick auf einen Balken im Gantt) ----------
+byId("#btnClosePersonDetail").onclick = () => closeOverlay(byId("#personDetailOverlay"));
+
+// Klick/Tastatur auf einen Balken öffnet die Detailansicht der Person. Der
+// Listener hängt am dauerhaften Board-Container; die Balken selbst werden bei
+// jedem Rendern neu erzeugt, deshalb Delegation statt Handler pro Balken.
+(function initPersonDetailFromBoard() {
+  const board = byId("#boardBody");
+  if (!board) return;
+  const openFromEvent = (event) => {
+    const bar = event.target.closest(".passenger-bar");
+    const personId = bar && bar.dataset.personId;
+    if (!personId) return;
+    event.preventDefault();
+    openPersonDetailOverlay(personId);
+  };
+  board.addEventListener("click", openFromEvent);
+  board.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" || event.key === " ") openFromEvent(event);
+  });
+})();
+
+/** Öffnet die schreibgeschützte Detailansicht einer Person mit Hin- und Rückfahrt. */
+function openPersonDetailOverlay(personId) {
+  const person = state.people.find((p) => p.id === personId);
+  if (!person) return;
+
+  byId("#personDetailTitle").textContent = `Details – ${person.name}`;
+
+  const legHtml = LEGS.map((leg) => {
+    const dayIso = leg.key === "rueck" ? person.travelTo : person.travelFrom;
+    const dateText = dayIso ? formatSwissDate(dayIso) : "kein Datum";
+    const car = state.cars.find((c) => c.id === person[leg.carField]);
+    const carText = car ? escapeHtml(car.name) : "noch nicht zugeteilt";
+    const legDriver = car ? carDriverName(car, leg.key) : "";
+    const driver = legDriver ? `<div class="meta">🚗 Fahrer:in: ${escapeHtml(legDriver)}</div>` : "";
+    return `<div class="card">
+        <div class="name">${leg.arrow} ${leg.label}</div>
+        <div class="meta">Datum: ${escapeHtml(dateText)}</div>
+        <div class="meta">Fahrzeug: ${carText}</div>
+        ${driver}
+      </div>`;
+  }).join("");
+
+  byId("#personDetailBody").innerHTML = `
+    <div class="card"><div class="name">${escapeHtml(person.name)}</div>
+      <div class="meta">${formatDateRange(person.travelFrom, person.travelTo)}</div>
+    </div>
+    ${legHtml}`;
+
+  openOverlay(byId("#personDetailOverlay"));
+}
 
 /** Öffnet die "Meine Fahrten"-Ansicht und wählt optional eine Person vor. */
 function openMyTripsOverlay(preselectId) {

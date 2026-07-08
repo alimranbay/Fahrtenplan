@@ -441,6 +441,7 @@ function buildLane(car, colorIndex, msToPercent, tickWidthPercent) {
       return `<div
         class="passenger-bar leg-${leg.key} ${isDriver ? "driver-bar" : ""} ${over ? "over-capacity" : ""} ${doesNotFit ? "bad-fit" : ""}"
         style="left:${leftPct}%; width:${widthPct}%; top:${8 + row * BAR_HEIGHT_PX}px"
+        data-person-id="${escapeHtml(person.id)}" role="button" tabindex="0"
         title="${escapeHtml(person.name)} · ${label} · ${formatShortDate(dayIso)}">
         ${arrow} ${escapeHtml(person.name)}
       </div>`;
