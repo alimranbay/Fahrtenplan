@@ -406,19 +406,139 @@ function currentIdentityPerson() {
 
 /** Füllt das Auswahlfeld und blendet die "Wer bist du?"-Abfrage ein. */
 function openIdentityPrompt() {
-  const select = byId("#identitySelect");
+  const current = currentIdentityPerson();
+  identitySelectedValue = current ? current.id : "";
+  byId("#identitySearch").value = current ? current.name : "";
+  renderIdentityOptions("");
+  closeIdentityList();
+  openOverlay(byId("#identityOverlay"));
+  byId("#identitySearch").focus();
+}
+
+// ---------- Suchbares Auswahlfeld für "Wer bist du?" ----------
+// Native <select> lässt sich nicht durchsuchen. Darum eine schlanke Combobox:
+// Texteingabe filtert die Namensliste, „neue Person“ steht dauerhaft ganz oben
+// und ist damit auch bei vielen Personen sofort erreichbar.
+const IDENTITY_ADD_VALUE = "__new__";
+const IDENTITY_ADD_LABEL = "➕ neue Person hinterlegen";
+let identitySelectedValue = "";
+let identityActiveIndex = -1;
+
+/** Die aktuell (gefiltert) angezeigten Optionen als {value,label,isAdd}. */
+function identityOptionData(filter) {
+  const needle = (filter || "").trim().toLowerCase();
   const people = state.people
     .slice()
-    .sort((a, b) => a.name.localeCompare(b.name, "de", { sensitivity: "base" }));
-  select.innerHTML =
-    `<option value="">– bitte wählen –</option>` +
-    people.map((p) => `<option value="${p.id}">${escapeHtml(p.name)}</option>`).join("") +
-    `<option value="__new__">➕ neue Person hinterlegen</option>`;
-  const current = currentIdentityPerson();
-  select.value = current ? current.id : "";
-  openOverlay(byId("#identityOverlay"));
-  select.focus();
+    .sort((a, b) => a.name.localeCompare(b.name, "de", { sensitivity: "base" }))
+    .filter((p) => !needle || p.name.toLowerCase().includes(needle))
+    .map((p) => ({ value: p.id, label: p.name, isAdd: false }));
+  // „neue Person“ immer zuoberst, unabhängig vom Filter.
+  return [{ value: IDENTITY_ADD_VALUE, label: IDENTITY_ADD_LABEL, isAdd: true }, ...people];
 }
+
+/** Zeichnet die Optionsliste (Add-Eintrag oben, dann gefilterte Personen). */
+function renderIdentityOptions(filter) {
+  const list = byId("#identityOptions");
+  const options = identityOptionData(filter);
+  identityActiveIndex = -1;
+  const rows = options.map((opt, i) =>
+    `<button type="button" class="combo-option${opt.isAdd ? " combo-add" : ""}" role="option"
+       tabindex="-1" data-value="${escapeHtml(opt.value)}" data-index="${i}"
+       onmousedown="event.preventDefault()" onclick="chooseIdentityOption('${escapeHtml(opt.value)}')">
+       ${escapeHtml(opt.label)}
+     </button>`
+  );
+  list.innerHTML = rows.join("");
+  list.dataset.count = String(options.length);
+}
+
+/** Öffnet die Optionsliste. */
+function openIdentityList() {
+  const list = byId("#identityOptions");
+  list.style.display = "block";
+  byId("#identitySearch").setAttribute("aria-expanded", "true");
+}
+
+/** Schliesst die Optionsliste. */
+function closeIdentityList() {
+  const list = byId("#identityOptions");
+  list.style.display = "none";
+  identityActiveIndex = -1;
+  byId("#identitySearch").setAttribute("aria-expanded", "false");
+  for (const el of list.querySelectorAll(".combo-option.active")) el.classList.remove("active");
+}
+
+/** Markiert die per Tastatur aktive Option und scrollt sie in den Blick. */
+function setIdentityActive(index) {
+  const opts = Array.from(byId("#identityOptions").querySelectorAll(".combo-option"));
+  if (!opts.length) return;
+  identityActiveIndex = (index + opts.length) % opts.length;
+  opts.forEach((el, i) => el.classList.toggle("active", i === identityActiveIndex));
+  opts[identityActiveIndex].scrollIntoView({ block: "nearest" });
+}
+
+/** Wählt eine Option: übernimmt Wert und Beschriftung, schliesst die Liste. */
+function chooseIdentityOption(value) {
+  identitySelectedValue = value;
+  byId("#identitySearch").value = value === IDENTITY_ADD_VALUE ? IDENTITY_ADD_LABEL : personNameById(value);
+  closeIdentityList();
+  byId("#identitySearch").focus();
+}
+
+/** Name einer Person per id (leer, falls unbekannt). */
+function personNameById(id) {
+  const p = state.people.find((x) => x.id === id);
+  return p ? p.name : "";
+}
+
+/**
+ * Ermittelt beim Bestätigen den gewählten Wert. Bevorzugt die aktiv gewählte
+ * Option; sonst wird der getippte Text eindeutig einer Person zugeordnet.
+ */
+function resolveIdentityValue() {
+  if (identitySelectedValue) return identitySelectedValue;
+  const text = byId("#identitySearch").value.trim().toLowerCase();
+  if (!text) return "";
+  if (text === IDENTITY_ADD_LABEL.toLowerCase()) return IDENTITY_ADD_VALUE;
+  const matches = state.people.filter((p) => p.name.trim().toLowerCase() === text);
+  return matches.length === 1 ? matches[0].id : "";
+}
+
+// Eingabe filtert die Liste; jede Änderung verwirft eine zuvor gewählte Option.
+byId("#identitySearch").addEventListener("input", (event) => {
+  identitySelectedValue = "";
+  renderIdentityOptions(event.target.value);
+  openIdentityList();
+});
+byId("#identitySearch").addEventListener("focus", () => {
+  renderIdentityOptions(byId("#identitySearch").value);
+  openIdentityList();
+});
+byId("#identitySearch").addEventListener("keydown", (event) => {
+  const listOpen = byId("#identityOptions").style.display !== "none";
+  if (event.key === "ArrowDown") {
+    event.preventDefault();
+    if (!listOpen) { renderIdentityOptions(byId("#identitySearch").value); openIdentityList(); }
+    setIdentityActive(identityActiveIndex + 1);
+  } else if (event.key === "ArrowUp") {
+    event.preventDefault();
+    if (listOpen) setIdentityActive(identityActiveIndex - 1);
+  } else if (event.key === "Enter") {
+    if (listOpen && identityActiveIndex >= 0) {
+      event.preventDefault();
+      const active = byId("#identityOptions").querySelectorAll(".combo-option")[identityActiveIndex];
+      if (active) chooseIdentityOption(active.dataset.value);
+    }
+  } else if (event.key === "Escape") {
+    // Erst die offene Liste schliessen, ohne das ganze Overlay zu schliessen.
+    if (listOpen) { event.stopPropagation(); event.preventDefault(); closeIdentityList(); }
+  }
+});
+// Klick ausserhalb der Combobox schliesst die Liste.
+document.addEventListener("mousedown", (event) => {
+  const combo = byId("#identityCombo");
+  if (combo && !combo.contains(event.target)) closeIdentityList();
+});
 
 /** Blendet die Abfrage aus und merkt sich (für diese Session), dass sie weg soll. */
 function closeIdentityPrompt() {
@@ -450,10 +570,10 @@ byId("#identityOverlay").addEventListener("mousedown", (event) => {
 });
 
 byId("#btnIdentityConfirm").onclick = () => {
-  const value = byId("#identitySelect").value;
+  const value = resolveIdentityValue();
   if (!value) return showToast("Bitte wähle deinen Namen", true);
 
-  if (value === "__new__") {
+  if (value === IDENTITY_ADD_VALUE) {
     // Zum Personen-Formular wechseln, damit die Person sich selbst anlegt.
     // Eingeklappte Bereiche vorher öffnen – sonst scrollten wir ins Leere.
     closeIdentityPrompt();

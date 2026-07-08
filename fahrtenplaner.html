@@ -101,8 +101,13 @@
     </div>
     <div class="hint">Wähle deinen Namen, damit deine Einträge dir zugeordnet werden und du sie später bearbeiten kannst. Neu dabei? Wähle „neue Person hinterlegen“.</div>
     <div class="field">
-      <label for="identitySelect">Ich bin …</label>
-      <select id="identitySelect"></select>
+      <label for="identitySearch">Ich bin …</label>
+      <div class="combo" id="identityCombo">
+        <input type="text" id="identitySearch" autocomplete="off" spellcheck="false"
+               role="combobox" aria-expanded="false" aria-controls="identityOptions" aria-autocomplete="list"
+               placeholder="Namen tippen zum Suchen …">
+        <div class="combo-list" id="identityOptions" role="listbox" aria-label="Personen" style="display:none"></div>
+      </div>
     </div>
     <div style="display:flex; gap:8px; margin-top:14px">
       <button class="toolbar-button primary" id="btnIdentityConfirm">Bestätigen</button>
