@@ -380,3 +380,75 @@ test("Robustheit: CSS bricht lange, umbruchlose Eingaben um (kein seitliches Spr
     assert.ok(css.includes(sel), `Umbruch-Regel deckt ${sel} nicht ab`);
   }
 });
+
+// ---------------------------------------------------------------------
+//  Hervorhebung der ausgewählten Person über alle Ansichten
+// ---------------------------------------------------------------------
+function seedSelectionPlan(ctx) {
+  ctx.state.cars = [
+    { id: "c1", name: "Bus", totalSeats: 4, availableFrom: "2026-07-10", availableTo: "2026-07-20" },
+  ];
+  ctx.state.people = [
+    { id: "p1", name: "Berta", travelFrom: "2026-07-11", travelTo: "2026-07-13", carIdHin: "c1", carIdRueck: "c1", pinnedHin: false, pinnedRueck: false, carWish: "" },
+    { id: "p2", name: "Cara",  travelFrom: "2026-07-11", travelTo: "2026-07-13", carIdHin: "c1", carIdRueck: "c1", pinnedHin: false, pinnedRueck: false, carWish: "" },
+    { id: "p3", name: "Doris", travelFrom: "2026-07-12", travelTo: "2026-07-14", carIdHin: null, carIdRueck: null, pinnedHin: false, pinnedRueck: false, carWish: "" },
+  ];
+}
+
+test("Auswahl: ohne Auswahl ist nichts hervorgehoben", () => {
+  const { ctx } = createApp();
+  seedSelectionPlan(ctx);
+  ctx.renderEverything();
+  const board = ctx.byId("#boardBody").innerHTML;
+  const list = ctx.byId("#personListContainer").innerHTML;
+  assert.doesNotMatch(board, /has-selection/);
+  assert.doesNotMatch(board, /selected"/);
+  assert.doesNotMatch(list, /person-card selected/);
+  assert.equal(ctx.byId("#focusIndicator").style.display, "none");
+});
+
+test("Auswahl: gewählte Person ist in Liste und Zeitachse markiert, andere gedimmt", () => {
+  const { ctx } = createApp();
+  seedSelectionPlan(ctx);
+  ctx.renderEverything();
+  ctx.setSelectedPerson("p1");
+  const board = ctx.byId("#boardBody").innerHTML;
+  const list = ctx.byId("#personListContainer").innerHTML;
+  // Personen-Karte der gewählten Person trägt die Markierung.
+  assert.match(list, /class="card person-card selected" data-person-id="p1"/);
+  // Die Zeitachse schaltet in den Fokus-Modus (dimmt die übrigen Balken).
+  assert.match(board, /gantt has-selection/);
+  // Genau die zwei Balken (Hin + Rück) der gewählten Person sind markiert.
+  assert.equal((board.match(/selected"/g) || []).length, 2);
+});
+
+test("Auswahl: unzugeteilte Person wird in der 'Nicht zugeteilt'-Leiste markiert", () => {
+  const { ctx } = createApp();
+  seedSelectionPlan(ctx);
+  ctx.renderEverything();
+  ctx.setSelectedPerson("p3");
+  const bar = ctx.byId("#unassignedBar").innerHTML;
+  assert.match(bar, /unassigned-person selected" data-person-id="p3"/);
+});
+
+test("Auswahl: erneutes Wählen derselben Person hebt die Markierung auf (Toggle)", () => {
+  const { ctx } = createApp();
+  seedSelectionPlan(ctx);
+  ctx.renderEverything();
+  ctx.toggleSelectedPerson("p1");
+  assert.equal(ctx.uiState.selectedPersonId, "p1");
+  ctx.toggleSelectedPerson("p1");
+  assert.equal(ctx.uiState.selectedPersonId, null);
+  const board = ctx.byId("#boardBody").innerHTML;
+  assert.doesNotMatch(board, /has-selection/);
+});
+
+test("Auswahl: Fokus-Chip zeigt Namen und Aufheben-Knopf", () => {
+  const { ctx } = createApp();
+  seedSelectionPlan(ctx);
+  ctx.setSelectedPerson("p1");
+  const chip = ctx.byId("#focusIndicator");
+  assert.equal(chip.style.display, "");
+  assert.match(chip.innerHTML, /Berta/);
+  assert.match(chip.innerHTML, /focus-clear/);
+});

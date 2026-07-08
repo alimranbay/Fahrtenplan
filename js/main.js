@@ -313,10 +313,36 @@ byId("#btnClosePersonDetail").onclick = () => closeOverlay(byId("#personDetailOv
   });
 })();
 
+// Klick auf eine Personen-Karte (Seitenliste) oder eine Zeile in "Nicht
+// zugeteilt" hebt die Person überall hervor bzw. hebt die Hervorhebung wieder
+// auf. Klicks auf Bedienelemente (Knöpfe, Auswahlfelder …) bleiben unberührt.
+(function initPersonSelectFromLists() {
+  const toggleFromEvent = (event) => {
+    if (event.target.closest("button, select, input, label, a, textarea")) return;
+    const card = event.target.closest("[data-person-id]");
+    if (!card || !card.dataset.personId) return;
+    toggleSelectedPerson(card.dataset.personId);
+  };
+  for (const id of ["#personListContainer", "#unassignedBar"]) {
+    const container = byId(id);
+    if (container) container.addEventListener("click", toggleFromEvent);
+  }
+})();
+
+// Escape hebt die Hervorhebung auf, wenn gerade kein Overlay offen ist (offene
+// Overlays fangen Escape zuvor selbst ab, siehe Overlay-Helfer oben).
+document.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape") return;
+  if (currentOpenOverlay()) return;
+  if (uiState.selectedPersonId) setSelectedPerson(null);
+});
+
 /** Öffnet die schreibgeschützte Detailansicht einer Person mit Hin- und Rückfahrt. */
 function openPersonDetailOverlay(personId) {
   const person = state.people.find((p) => p.id === personId);
   if (!person) return;
+
+  setSelectedPerson(personId);
 
   byId("#personDetailTitle").textContent = `Details – ${person.name}`;
 

@@ -14,6 +14,48 @@
 // Freitext-Filter für die beiden Listen (rein Anzeige, kein Zustand).
 const listFilter = { cars: "", people: "" };
 
+// Gerade hervorgehobene Person (rein Anzeige, wird nicht gespeichert). Sie wird
+// in jeder Ansicht gleich markiert, damit man eine Person überall wiederfindet.
+const uiState = { selectedPersonId: null };
+
+/** true, wenn diese Person gerade hervorgehoben ist. */
+function isSelectedPerson(personId) {
+  return !!personId && uiState.selectedPersonId === personId;
+}
+
+/** Setzt die hervorgehobene Person (oder null) und zeichnet die Ansichten neu. */
+function setSelectedPerson(personId) {
+  uiState.selectedPersonId = personId || null;
+  renderPersonList();
+  renderTimeline(); // zeichnet auch die "Nicht zugeteilt"-Leiste neu
+}
+
+/** Schaltet die Hervorhebung für eine Person an/aus. */
+function toggleSelectedPerson(personId) {
+  setSelectedPerson(uiState.selectedPersonId === personId ? null : personId);
+}
+
+/**
+ * Zeigt oben an der Zeitachse einen kleinen "Fokus"-Chip mit dem Namen der
+ * hervorgehobenen Person und einem ✕ zum Aufheben. Rein zur Orientierung –
+ * verschwindet, sobald keine Person ausgewählt ist.
+ */
+function renderFocusIndicator() {
+  const el = byId("#focusIndicator");
+  if (!el) return;
+  const person = state.people.find((p) => p.id === uiState.selectedPersonId);
+  if (!person) {
+    el.style.display = "none";
+    el.innerHTML = "";
+    return;
+  }
+  el.style.display = "";
+  el.innerHTML =
+    `🔎 <span class="focus-name">${escapeHtml(person.name)}</span>` +
+    `<button type="button" class="focus-clear" title="Hervorhebung aufheben" ` +
+    `onclick="setSelectedPerson(null)">✕</button>`;
+}
+
 /**
  * Liefert eine alphabetisch nach Name sortierte Kopie einer Liste (deutsche
  * Sortierung, Gross-/Kleinschreibung egal). Rein für die Anzeige – der
@@ -265,7 +307,7 @@ function renderPersonList() {
         : "";
 
       return `
-        <div class="card">
+        <div class="card person-card${isSelectedPerson(person.id) ? " selected" : ""}" data-person-id="${escapeHtml(person.id)}">
           <div class="top">
             <div>
               <div class="name">${escapeHtml(person.name)}</div>
@@ -439,7 +481,7 @@ function buildLane(car, colorIndex, msToPercent, tickWidthPercent) {
       const arrow      = isDriver ? `🚗${leg.arrow}` : leg.arrow;
 
       return `<div
-        class="passenger-bar leg-${leg.key} ${isDriver ? "driver-bar" : ""} ${over ? "over-capacity" : ""} ${doesNotFit ? "bad-fit" : ""}"
+        class="passenger-bar leg-${leg.key} ${isDriver ? "driver-bar" : ""} ${over ? "over-capacity" : ""} ${doesNotFit ? "bad-fit" : ""} ${isSelectedPerson(person.id) ? "selected" : ""}"
         style="left:${leftPct}%; width:${widthPct}%; top:${8 + row * BAR_HEIGHT_PX}px"
         data-person-id="${escapeHtml(person.id)}" role="button" tabindex="0"
         title="${escapeHtml(person.name)} · ${label} · ${formatShortDate(dayIso)}">
@@ -491,6 +533,7 @@ function buildLane(car, colorIndex, msToPercent, tickWidthPercent) {
 
 function renderTimeline() {
   const board = byId("#boardBody");
+  renderFocusIndicator();
 
   if (state.cars.length === 0) {
     board.innerHTML = `
@@ -529,7 +572,7 @@ function renderTimeline() {
   // Mindestbreite zu geben (seitlich wischbar), damit die Namen in den
   // Balken lesbar bleiben. Auf grossen Bildschirmen bleibt alles unverändert.
   board.innerHTML = `
-    <div class="gantt" style="--day-count:${dayCount}">
+    <div class="gantt${uiState.selectedPersonId ? " has-selection" : ""}" style="--day-count:${dayCount}">
       <div class="lane-container">
         <div class="time-header">
           <div class="lane-head" title="Jede Zeile ist ein Fahrzeug">🚗 Fahrzeuge</div>
@@ -573,7 +616,7 @@ function renderUnassignedBar() {
         .join("");
 
       return `
-        <div class="unassigned-person">
+        <div class="unassigned-person${isSelectedPerson(person.id) ? " selected" : ""}" data-person-id="${escapeHtml(person.id)}">
           <span>${leg.arrow} ${escapeHtml(person.name)}</span>
           <span class="meta">${leg.label} · ${formatDateRange(person.travelFrom, person.travelTo)}</span>
           <select onchange="assignPersonToCarLeg('${person.id}', '${leg.key}', this.value)">
