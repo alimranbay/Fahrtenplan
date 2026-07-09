@@ -523,6 +523,33 @@ function resetIdentityAssignments() {
   showToast(`${owned} Geräte-Zuordnung(en) zurückgesetzt`);
 }
 
+/**
+ * Ordnet diesen Browser genau einer Person zu. Falls derselbe ownerToken schon
+ * an einer anderen Person oder deren Fahrzeugen hängt, wird er dort entfernt.
+ * So bleibt beim Wechsel über "Wer bin ich?" nur die neue Person im Fokus.
+ * @param {Person} person
+ * @returns {boolean}
+ */
+function assignCurrentBrowserIdentity(person) {
+  if (!person || !myOwnerToken) return false;
+  const nameKey = person.name.trim().toLowerCase();
+
+  for (const p of state.people) {
+    if (p.ownerToken === myOwnerToken && p.id !== person.id) p.ownerToken = "";
+  }
+  person.ownerToken = myOwnerToken;
+
+  for (const car of state.cars) {
+    const drivesLeg =
+      carDriverName(car, "hin").toLowerCase() === nameKey ||
+      carDriverName(car, "rueck").toLowerCase() === nameKey;
+    if (car.ownerToken === myOwnerToken && !drivesLeg) car.ownerToken = "";
+    if (drivesLeg) car.ownerToken = myOwnerToken;
+  }
+
+  return true;
+}
+
 /** Löst alle Zuteilungen und Fixierungen (beide Richtungen). (Nur Admin.) */
 function clearAllAssignments() {
   if (!adminMode) return showToast("Zuteilung leeren ist nur im Admin-Modus möglich", true);

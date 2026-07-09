@@ -615,19 +615,7 @@ byId("#btnIdentityConfirm").onclick = () => {
       );
     if (!proceed) return;
   }
-  person.ownerToken = myOwnerToken;
-  // Fahrzeuge, die diese Person fährt, wandern mit: so kann sie ihr (z.B. vom
-  // Admin für sie erfasstes) Auto auch bearbeiten. Für Fahrzeuge gibt es
-  // keinen eigenen "Wer bist du?"-Dialog – die Fahrer:in IST die Zuordnung.
-  const nameKey = person.name.trim().toLowerCase();
-  for (const car of state.cars) {
-    const drivesLeg =
-      (car.driverHin || "").trim().toLowerCase() === nameKey ||
-      (car.driverRueck || "").trim().toLowerCase() === nameKey;
-    if (drivesLeg) {
-      car.ownerToken = myOwnerToken;
-    }
-  }
+  assignCurrentBrowserIdentity(person);
   commit({ quiet: true });
   closeIdentityPrompt();
   showToast(`Willkommen, ${person.name}!`);

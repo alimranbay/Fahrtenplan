@@ -291,6 +291,30 @@ test("resetIdentityAssignments löscht alle Geräte-Zuordnungen (nur Admin)", ()
   assert.ok(ctx.state.cars.every((c) => c.ownerToken === ""), "Fahrzeug-Zuordnungen gelöscht");
 });
 
+test("assignCurrentBrowserIdentity verschiebt die Geräte-Zuordnung zur neuen Person", () => {
+  const { ctx } = createApp();
+  ctx.setMyOwnerToken("geraet-1");
+  ctx.state.people = [
+    { id: "p1", name: "Alte Person", travelFrom: "", travelTo: "", carIdHin: null, carIdRueck: null, pinnedHin: false, pinnedRueck: false, carWish: "", ownerToken: "geraet-1" },
+    { id: "p2", name: "Neue Person", travelFrom: "", travelTo: "", carIdHin: null, carIdRueck: null, pinnedHin: false, pinnedRueck: false, carWish: "", ownerToken: "" },
+    { id: "p3", name: "Andere Person", travelFrom: "", travelTo: "", carIdHin: null, carIdRueck: null, pinnedHin: false, pinnedRueck: false, carWish: "", ownerToken: "geraet-2" },
+  ];
+  ctx.state.cars = [
+    { id: "c1", name: "Altes Auto", totalSeats: 4, availableFrom: "", availableTo: "", driverHin: "Alte Person", driverRueck: "", comment: "", ownerToken: "geraet-1" },
+    { id: "c2", name: "Neues Auto", totalSeats: 4, availableFrom: "", availableTo: "", driverHin: "", driverRueck: "Neue Person", comment: "", ownerToken: "" },
+    { id: "c3", name: "Fremdes Auto", totalSeats: 4, availableFrom: "", availableTo: "", driverHin: "", driverRueck: "", comment: "", ownerToken: "geraet-2" },
+  ];
+
+  assert.equal(ctx.assignCurrentBrowserIdentity(ctx.state.people[1]), true);
+
+  assert.equal(ctx.state.people[0].ownerToken, "", "alte Person ist nicht mehr ausgewählt");
+  assert.equal(ctx.state.people[1].ownerToken, "geraet-1", "neue Person ist ausgewählt");
+  assert.equal(ctx.state.people[2].ownerToken, "geraet-2", "fremde Zuordnung bleibt erhalten");
+  assert.equal(ctx.state.cars[0].ownerToken, "", "altes Fahrer:innen-Auto verliert die alte Zuordnung");
+  assert.equal(ctx.state.cars[1].ownerToken, "geraet-1", "Auto der neuen Fahrer:in wandert mit");
+  assert.equal(ctx.state.cars[2].ownerToken, "geraet-2", "fremdes Auto bleibt unverändert");
+});
+
 test("clearAllAssignments ist ohne Admin-Modus blockiert", () => {
   const { ctx } = createApp();
   ctx.setAdminMode(false);
