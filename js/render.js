@@ -231,7 +231,7 @@ function renderPersonList() {
         // Öffentlicher Verkehr: feste Zuteilung ohne echtes Auto. Eigener Chip
         // mit direktem "entfernen", statt Auto-Name / Fixier-Logik.
         if (isOevValue(person[leg.carField])) {
-          return `<div class="meta" style="display:flex;align-items:center;gap:6px">
+          return `<div class="meta" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
               <span title="${leg.label}">${leg.arrow} ${leg.short}</span>
               <span class="chip oev" title="${escapeHtml(person.name)} reist die ${leg.label} mit dem öffentlichen Verkehr">🚆 ÖV</span>
               <button class="mini-button" onclick="assignPersonToCarLeg('${person.id}', '${leg.key}', '')">entfernen</button>
@@ -248,7 +248,9 @@ function renderPersonList() {
         const badFit = car && !personLegDateMatch(person, car, leg.key)
           ? ` <span class="fit-warn" title="Der ${leg.label}-Tag von ${escapeHtml(person.name)} passt nicht zum Fahrttag von ${escapeHtml(car.name)} – das Auto fährt je Richtung nur einmal.">⚠ passt zeitlich nicht</span>`
           : "";
-        return `<div class="meta" style="display:flex;align-items:center;gap:6px">
+        // flex-wrap: die Warnung „passt zeitlich nicht" ist umbruchlos breit –
+        // ohne Umbruch quetscht sie Chip und Lösen-Knopf auf Buchstabenbreite.
+        return `<div class="meta" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
             <span title="${leg.label}">${leg.arrow} ${leg.short}</span>${chip}${pinned ? " 📌" : ""}${badFit}${unpin}
           </div>`;
       }).join("");

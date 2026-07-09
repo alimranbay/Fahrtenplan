@@ -545,7 +545,11 @@ aside { border-right: 1px solid var(--line); overflow-y: auto; background: var(-
     display: flex;
     position: fixed;
     inset: auto 0 0 0;
-    z-index: 45;
+    /* Unter dem Header (z-index: 30) bleiben: der sticky Header ist ein
+       Stacking Context, das Mehr-Sheet darin kann nach aussen nie höher als
+       30 liegen. Nur wenn die Leiste darunter liegt, deckt das geöffnete
+       Sheet sie ab statt umgekehrt. */
+    z-index: 25;
     background: var(--panel);
     border-top: 1px solid var(--line);
     padding-bottom: env(safe-area-inset-bottom);
