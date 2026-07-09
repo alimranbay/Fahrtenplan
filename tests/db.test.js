@@ -28,6 +28,19 @@ test("loadState füllt fehlende Felder mit Standardwerten auf", () => {
   assert.equal(person.carWish, "");
 });
 
+test("pruneDanglingReferences behält ÖV, entfernt aber Verweise auf gelöschte Autos", () => {
+  const { ctx } = createApp();
+  ctx.state.cars = [{ id: "c1", name: "Bus", totalSeats: 4, availableFrom: "", availableTo: "" }];
+  ctx.state.people = [
+    { id: "p1", name: "A", carIdHin: ctx.OEV_VALUE, carIdRueck: "weg", pinnedHin: true, pinnedRueck: true, travelFrom: "", travelTo: "", carWish: "" },
+  ];
+  ctx.pruneDanglingReferences();
+  assert.equal(ctx.state.people[0].carIdHin, ctx.OEV_VALUE, "ÖV bleibt erhalten");
+  assert.equal(ctx.state.people[0].pinnedHin, true);
+  assert.equal(ctx.state.people[0].carIdRueck, null, "Verweis auf gelöschtes Auto wird entfernt");
+  assert.equal(ctx.state.people[0].pinnedRueck, false);
+});
+
 test("loadState verkraftet komplett leere Eingaben", () => {
   const { ctx } = createApp();
   ctx.loadState({});

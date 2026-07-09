@@ -69,6 +69,7 @@ function renderCarDropdowns() {
     const previousValue = select.value;
     select.innerHTML =
       '<option value="">– automatisch –</option>' +
+      `<option value="${OEV_VALUE}">🚆 ${escapeHtml(OEV_LABEL)}</option>` +
       sortedByName(state.cars)
         .map((car) => {
           const reason = carLegDisableReason(car, legKey, formPerson);
@@ -227,6 +228,15 @@ function renderPersonList() {
       // Je Fahrtrichtung: Chip mit Auto (oder „frei"), Warnung bei schlechtem
       // zeitlichem Fit und ein Lösen-Knopf für fixierte Zuteilungen.
       const legRows = LEGS.map((leg) => {
+        // Öffentlicher Verkehr: feste Zuteilung ohne echtes Auto. Eigener Chip
+        // mit direktem "entfernen", statt Auto-Name / Fixier-Logik.
+        if (isOevValue(person[leg.carField])) {
+          return `<div class="meta" style="display:flex;align-items:center;gap:6px">
+              <span title="${leg.label}">${leg.arrow} ${leg.short}</span>
+              <span class="chip oev" title="${escapeHtml(person.name)} reist die ${leg.label} mit dem öffentlichen Verkehr">🚆 ÖV</span>
+              <button class="mini-button" onclick="assignPersonToCarLeg('${person.id}', '${leg.key}', '')">entfernen</button>
+            </div>`;
+        }
         const car = state.cars.find((c) => c.id === person[leg.carField]);
         const pinned = Boolean(person[leg.pinField]);
         const chip = car
@@ -585,6 +595,7 @@ function renderUnassignedBar() {
           <span class="meta">${leg.label} · ${formatDateRange(person.travelFrom, person.travelTo)}</span>
           <select onchange="assignPersonToCarLeg('${person.id}', '${leg.key}', this.value)">
             <option value="">zuteilen…</option>
+            <option value="${OEV_VALUE}">🚆 ${escapeHtml(OEV_LABEL)}</option>
             ${carOptions}
           </select>
         </div>`;

@@ -324,7 +324,7 @@ function openPersonDetailOverlay(personId) {
     const dayIso = leg.key === "rueck" ? person.travelTo : person.travelFrom;
     const dateText = dayIso ? formatSwissDate(dayIso) : "kein Datum";
     const car = state.cars.find((c) => c.id === person[leg.carField]);
-    const carText = car ? escapeHtml(car.name) : "noch nicht zugeteilt";
+    const carText = isOevValue(person[leg.carField]) ? "🚆 mit dem ÖV" : car ? escapeHtml(car.name) : "noch nicht zugeteilt";
     const legDriver = car ? carDriverName(car, leg.key) : "";
     const driver = legDriver ? `<div class="meta">🚗 Fahrer:in: ${escapeHtml(legDriver)}</div>` : "";
     return `<div class="card">
@@ -370,7 +370,7 @@ function renderMyTrips(personId) {
 
   const legHtml = LEGS.map((leg) => {
     const car = state.cars.find((c) => c.id === person[leg.carField]);
-    const carText = car ? escapeHtml(car.name) : "noch nicht zugeteilt";
+    const carText = isOevValue(person[leg.carField]) ? "🚆 mit dem ÖV" : car ? escapeHtml(car.name) : "noch nicht zugeteilt";
     const legDriver = car ? carDriverName(car, leg.key) : "";
     const driver = legDriver ? `<div class="meta">🚗 Fahrer:in: ${escapeHtml(legDriver)}</div>` : "";
     return `<div class="card">
@@ -510,7 +510,7 @@ byId("#identitySearch").addEventListener("input", (event) => {
   renderIdentityOptions(event.target.value);
   openIdentityList();
 });
-byId("#identitySearch").addEventListener("focus", () => {
+byId("#identitySearch").addEventListener("click", () => {
   renderIdentityOptions(byId("#identitySearch").value);
   openIdentityList();
 });
@@ -534,8 +534,12 @@ byId("#identitySearch").addEventListener("keydown", (event) => {
     if (listOpen) { event.stopPropagation(); event.preventDefault(); closeIdentityList(); }
   }
 });
-// Klick ausserhalb der Combobox schliesst die Liste.
-document.addEventListener("mousedown", (event) => {
+// Klick ausserhalb der Combobox schliesst die Liste. Bewusst auf "click" (nicht
+// "mousedown"): Die in-flow-Liste verschiebt beim Schliessen die darunter
+// liegenden Buttons. Würden wir schon bei mousedown schliessen, sprängen die
+// Buttons noch VOR dem Klick nach oben und der Klick (z.B. auf „Später") landete
+// ins Leere. Bei "click" ist das Layout zum Zeitpunkt des Klicks stabil.
+document.addEventListener("click", (event) => {
   const combo = byId("#identityCombo");
   if (combo && !combo.contains(event.target)) closeIdentityList();
 });

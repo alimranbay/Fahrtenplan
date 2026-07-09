@@ -438,3 +438,45 @@ test("Fokus: eigene unzugeteilte Person wird in der 'Nicht zugeteilt'-Leiste mar
   assert.equal((bar.match(/unassigned-person selected/g) || []).length, 2);
   assert.equal((bar.match(/unassigned-person"/g) || []).length, 0);
 });
+
+// ---------------------------------------------------------------------
+//  Öffentlicher Verkehr (ÖV) als Zuteilungs-Option
+// ---------------------------------------------------------------------
+test("ÖV: die Auswahl im Formular bietet die Option 'Fährt mit dem ÖV' an", () => {
+  const { ctx } = createApp();
+  ctx.state.cars = [{ id: "c1", name: "Bus", totalSeats: 4, availableFrom: "2026-07-10", availableTo: "2026-07-20" }];
+  ctx.renderCarDropdowns();
+  const hin = ctx.byId("#personCarHinSelect").innerHTML;
+  assert.match(hin, new RegExp(`value="${ctx.OEV_VALUE}"`));
+  assert.ok(hin.includes(ctx.OEV_LABEL), "ÖV-Beschriftung fehlt im Formular-Dropdown");
+});
+
+test("ÖV: die 'Nicht zugeteilt'-Leiste bietet ÖV an; wer ÖV wählt, ist nicht mehr offen", () => {
+  const { ctx } = createApp();
+  ctx.state.cars = [{ id: "c1", name: "Bus", totalSeats: 4, availableFrom: "2026-07-10", availableTo: "2026-07-20" }];
+  ctx.state.people = [
+    { id: "p1", name: "Berta", travelFrom: "2026-07-11", travelTo: "2026-07-13", carIdHin: null, carIdRueck: null, pinnedHin: false, pinnedRueck: false, carWish: "" },
+  ];
+  ctx.renderUnassignedBar();
+  const before = ctx.byId("#unassignedBar").innerHTML;
+  assert.ok(before.includes(ctx.OEV_LABEL), "ÖV-Option fehlt in der Nicht-zugeteilt-Leiste");
+  // Beide Richtungen offen → zwei Zeilen.
+  assert.equal((before.match(/unassigned-person/g) || []).length, 2);
+  // ÖV für die Hinfahrt setzen: nur noch die Rückfahrt bleibt offen.
+  ctx.state.people[0].carIdHin = ctx.OEV_VALUE;
+  ctx.renderUnassignedBar();
+  const after = ctx.byId("#unassignedBar").innerHTML;
+  assert.equal((after.match(/unassigned-person/g) || []).length, 1);
+});
+
+test("ÖV: die Personen-Liste zeigt einen ÖV-Chip mit 'entfernen' statt eines Auto-Chips", () => {
+  const { ctx } = createApp();
+  ctx.state.cars = [{ id: "c1", name: "Bus", totalSeats: 4, availableFrom: "2026-07-10", availableTo: "2026-07-20" }];
+  ctx.state.people = [
+    { id: "p1", name: "Berta", travelFrom: "2026-07-11", travelTo: "2026-07-13", carIdHin: ctx.OEV_VALUE, carIdRueck: null, pinnedHin: true, pinnedRueck: false, carWish: "" },
+  ];
+  ctx.renderPersonList();
+  const html = ctx.byId("#personListContainer").innerHTML;
+  assert.match(html, /chip oev/);
+  assert.match(html, /assignPersonToCarLeg\('p1', 'hin', ''\)/);
+});

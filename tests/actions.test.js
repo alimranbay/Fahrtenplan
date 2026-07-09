@@ -101,6 +101,21 @@ test("addPerson erlaubt unterschiedliche Autos für Hin und Rück", () => {
   assert.equal(p.carIdRueck, "c2");
 });
 
+test("addPerson mit ÖV für die Hinfahrt lässt sich speichern (kein Absturz der Kapazitätsprüfung)", () => {
+  const { ctx, setInput } = createApp();
+  ctx.state.cars = [{ id: "c1", name: "Auto", totalSeats: 4, availableFrom: "", availableTo: "" }];
+  setInput("#personNameInput", "ÖV-Person");
+  setInput("#personFromInput", "2026-07-11");
+  setInput("#personToInput", "2026-07-13");
+  setInput("#personCarHinSelect", ctx.OEV_VALUE);
+  setInput("#personCarRueckSelect", "");
+  ctx.addPerson();
+
+  assert.equal(ctx.state.people.length, 1, "Person mit ÖV wird gespeichert");
+  assert.equal(ctx.state.people[0].carIdHin, ctx.OEV_VALUE);
+  assert.equal(ctx.state.people[0].carIdRueck, null);
+});
+
 test("addPerson ohne feste Zuteilung ist nicht gepinnt", () => {
   const { ctx, setInput } = createApp();
   setInput("#personNameInput", "Frei");
@@ -164,6 +179,35 @@ test("assignPersonToCarLeg mit leerem Wert entfernt die Zuteilung", () => {
   ctx.assignPersonToCarLeg("p1", "hin", "");
   assert.equal(ctx.state.people[0].carIdHin, null);
   assert.equal(ctx.state.people[0].pinnedHin, false);
+});
+
+test("assignPersonToCarLeg mit ÖV setzt die Sonder-Zuteilung und pinnt (kein Auto nötig)", () => {
+  const { ctx } = createApp();
+  ctx.state.cars = [{ id: "c1", name: "Auto", totalSeats: 4, availableFrom: "", availableTo: "" }];
+  ctx.state.people = [{ id: "p1", name: "A", travelFrom: "", travelTo: "", carIdHin: null, carIdRueck: null, pinnedHin: false, pinnedRueck: false, carWish: "" }];
+  ctx.assignPersonToCarLeg("p1", "hin", ctx.OEV_VALUE);
+  assert.equal(ctx.state.people[0].carIdHin, ctx.OEV_VALUE);
+  assert.equal(ctx.state.people[0].pinnedHin, true);
+  // Belegt keinen Sitz: taucht in keiner Auto-Zuteilung auf.
+  assert.equal(ctx.carPassengers(ctx.state.cars[0], "carIdHin").length, 0);
+});
+
+test("assignPersonToCarLeg: ÖV lässt sich wieder entfernen (leerer Wert)", () => {
+  const { ctx } = createApp();
+  ctx.state.people = [{ id: "p1", name: "A", travelFrom: "", travelTo: "", carIdHin: ctx.OEV_VALUE, carIdRueck: null, pinnedHin: true, pinnedRueck: false, carWish: "" }];
+  ctx.assignPersonToCarLeg("p1", "hin", "");
+  assert.equal(ctx.state.people[0].carIdHin, null);
+  assert.equal(ctx.state.people[0].pinnedHin, false);
+});
+
+test("copyHinToRueck spiegelt eine ÖV-Hinfahrt auf die Rückfahrt", () => {
+  const { ctx } = createApp();
+  ctx.setAdminMode(true);
+  ctx.state.cars = [];
+  ctx.state.people = [{ id: "p1", name: "A", travelFrom: "", travelTo: "", carIdHin: ctx.OEV_VALUE, carIdRueck: null, pinnedHin: true, pinnedRueck: false, carWish: "" }];
+  ctx.copyHinToRueck();
+  assert.equal(ctx.state.people[0].carIdRueck, ctx.OEV_VALUE);
+  assert.equal(ctx.state.people[0].pinnedRueck, true);
 });
 
 test("clearAllAssignments setzt alle Zuteilungen (beide Richtungen) zurück", () => {
@@ -708,7 +752,7 @@ test("addPerson (Edit): Fahrer:in in ein FREMDES Auto zu setzen wird abgelehnt",
   const mara = ctx.state.people[0];
   assert.equal(mara.carIdHin, null, "Zuteilung ins fremde Auto wurde nicht übernommen");
   assert.equal(ctx.state.cars[0].driverHin, "Mara", "Mara fährt weiterhin Auto 1");
-  assert.match(ctx.byId("#toast").textContent, /kann nicht zusätzlich in/);
+  assert.match(ctx.byId("#toast").textContent, /nicht zusätzlich in/);
 });
 
 test("addPerson (Edit): Fahrer:in darf ihr EIGENES Auto behalten", () => {
@@ -724,6 +768,25 @@ test("addPerson (Edit): Fahrer:in darf ihr EIGENES Auto behalten", () => {
 
   const mara = ctx.state.people[0];
   assert.equal(mara.carIdHin, "c1", "eigenes Auto erlaubt");
+});
+
+test("addPerson (Edit): Fahrer:in der Hinfahrt darf auf der Rückfahrt in einem anderen Auto mitfahren", () => {
+  const { ctx, setInput } = createApp();
+  ctx.setAdminMode(true);
+  ctx.state.cars = [
+    { id: "c1", name: "Auto 1", totalSeats: 4, availableFrom: "2026-07-10", availableTo: "2026-07-20", driverHin: "Mara", driverRueck: "" },
+    { id: "c2", name: "Auto 2", totalSeats: 4, availableFrom: "2026-07-10", availableTo: "2026-07-20", driverHin: "", driverRueck: "" },
+  ];
+  ctx.state.people = [{ id: "m", name: "Mara", travelFrom: "2026-07-11", travelTo: "2026-07-15", canDrive: true, carIdHin: "c1", carIdRueck: null, pinnedHin: true, pinnedRueck: false, carWish: "" }];
+  ctx.beginEditPerson("m");
+  setInput("#personCarHinSelect", "c1");   // fährt die Hinfahrt selbst
+  setInput("#personCarRueckSelect", "c2"); // fährt auf der Rückfahrt bei jemand anderem mit
+  ctx.addPerson();
+
+  const mara = ctx.state.people[0];
+  assert.equal(mara.carIdHin, "c1", "eigene Hinfahrt bleibt erhalten");
+  assert.equal(mara.carIdRueck, "c2", "Mitfahrt auf der Rückfahrt wird gespeichert");
+  assert.ok(!/kann.*nicht zusätzlich/.test(ctx.byId("#toast").textContent), "keine Fahrer:in-Konflikt-Meldung");
 });
 
 test("addPerson (Edit): „kann fahren\" abwählen wird bei aktiver Fahrer:in abgelehnt", () => {

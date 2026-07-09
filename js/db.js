@@ -89,11 +89,11 @@ function fillStateFrom(raw) {
 function pruneDanglingReferences() {
   const carIds = new Set(state.cars.map((c) => c.id));
   for (const person of state.people) {
-    if (person.carIdHin && !carIds.has(person.carIdHin)) {
+    if (person.carIdHin && !isOevValue(person.carIdHin) && !carIds.has(person.carIdHin)) {
       person.carIdHin = null;
       person.pinnedHin = false;
     }
-    if (person.carIdRueck && !carIds.has(person.carIdRueck)) {
+    if (person.carIdRueck && !isOevValue(person.carIdRueck) && !carIds.has(person.carIdRueck)) {
       person.carIdRueck = null;
       person.pinnedRueck = false;
     }

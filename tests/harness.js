@@ -159,6 +159,8 @@ function createApp() {
     globalThis.DEFAULT_TRAVEL_YEAR = DEFAULT_TRAVEL_YEAR;
     globalThis.STORAGE_KEY = STORAGE_KEY;
     globalThis.LEGS = LEGS;
+    globalThis.OEV_VALUE = OEV_VALUE;
+    globalThis.OEV_LABEL = OEV_LABEL;
   `;
 
   const combined = LOAD_ORDER

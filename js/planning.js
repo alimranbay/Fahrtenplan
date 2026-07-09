@@ -506,9 +506,10 @@ function autoAssignPeople() {
   let failedCount = 0;
 
   for (const leg of LEGS) {
-    // Nicht fixierte Zuteilungen dieser Richtung zurücksetzen.
+    // Nicht fixierte Zuteilungen dieser Richtung zurücksetzen. Eine ÖV-Wahl
+    // bleibt bestehen (sie ist eine bewusste Entscheidung, kein Auto-Platz).
     for (const person of state.people) {
-      if (!person[leg.pinField]) person[leg.carField] = null;
+      if (!person[leg.pinField] && !isOevValue(person[leg.carField])) person[leg.carField] = null;
     }
 
     /** @type {Record<string, Person[]>} */
@@ -628,7 +629,7 @@ function collectPlanProblems() {
       const drivenCar = carDrivenBy(person, leg.key);
       if (!drivenCar) continue;
       const carId = person[leg.carField];
-      if (carId && carId !== drivenCar.id) {
+      if (carId && !isOevValue(carId) && carId !== drivenCar.id) {
         const other = state.cars.find((c) => c.id === carId);
         problems.push({
           type: "driver-as-passenger",

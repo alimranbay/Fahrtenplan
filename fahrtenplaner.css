@@ -201,6 +201,7 @@ aside { border-right: 1px solid var(--line); overflow-y: auto; background: var(-
 
 .chip { font-family: var(--mono); font-size: 11px; padding: 2px 6px; border-radius: 4px; background: var(--line); color: var(--ink-dim); white-space: nowrap }
 .chip.car  { background: rgba(198, 216, 74, .15); color: var(--accent) }
+.chip.oev  { background: rgba(90, 150, 220, .18); color: #6fb0ff }
 .chip.free { background: rgba(127, 176, 79, .16);  color: var(--ok) }
 .chip.full { background: rgba(217, 83,  79, .16);  color: var(--bad) }
 /* Deutliche Zeit-Warnung in der Personenliste. */
@@ -295,6 +296,16 @@ aside { border-right: 1px solid var(--line); overflow-y: auto; background: var(-
   margin-top: 2px;
 }
 .add-button:hover { filter: brightness(1.08) }
+
+/* Sekundär-/Ghost-Variante (z. B. „Bearbeiten abbrechen"): klar sichtbar
+   durch Rahmen und lesbare Schrift, aber optisch dem Haupt-Knopf untergeordnet. */
+.add-button.secondary {
+  background: transparent;
+  color: var(--ink);
+  border: 1px solid var(--line);
+  font-weight: 500;
+}
+.add-button.secondary:hover { filter: none; border-color: var(--accent); color: var(--accent) }
 
 /* ---------- Info-Symbol mit Tooltip ---------- */
 .info {

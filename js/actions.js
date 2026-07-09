@@ -94,10 +94,12 @@ function addPerson() {
     : { travelFrom, travelTo };
   for (const leg of LEGS) {
     const carId = chosen[leg.key];
-    if (!carId) continue;
+    // Kein Auto oder ÖV → kein Sitzplatz, also keine Kapazitätsprüfung.
+    if (!carId || isOevValue(carId)) continue;
     const car = state.cars.find((c) => c.id === carId);
+    if (!car) continue;
     const assigned = carPassengers(car, leg.carField).filter((p) => p.id !== editingPersonId);
-    if (car && wouldExceedCapacity(car, leg.key, assigned, candidate)) {
+    if (wouldExceedCapacity(car, leg.key, assigned, candidate)) {
       return showToast(`${car.name} hat auf der ${leg.label} keinen freien Platz`, true);
     }
   }
@@ -109,28 +111,31 @@ function addPerson() {
 
     // Fährt die Person selbst ein Auto, gelten dieselben Regeln wie bei der
     // direkten Zuteilung bzw. beim Umschalten von „kann fahren".
-    const drivenCar = carDrivenBy(person);
-    if (drivenCar) {
-      // Wer ein Auto fährt, darf nicht als Mitfahrer:in in ein anderes Auto.
-      for (const leg of LEGS) {
-        const target = chosen[leg.key];
-        if (target && target !== drivenCar.id) {
-          const targetCar = state.cars.find((c) => c.id === target);
-          return showToast(
-            `${person.name} fährt ${drivenCar.name} und kann nicht zusätzlich in ` +
-            `${targetCar ? targetCar.name : "einem anderen Auto"} mitfahren`,
-            true
-          );
-        }
-      }
-      // „kann fahren" lässt sich nicht abwählen, solange die Person fährt.
-      if (!canDrive) {
+    // Wichtig: Die Prüfung erfolgt JE RICHTUNG. Wer nur die Hinfahrt eines
+    // Autos fährt, darf auf der Rückfahrt problemlos in einem anderen Auto
+    // mitfahren – nur für die selbst gefahrene Richtung ist das ausgeschlossen.
+    for (const leg of LEGS) {
+      const drivenOnLeg = carDrivenBy(person, leg.key);
+      if (!drivenOnLeg) continue;
+      const target = chosen[leg.key];
+      if (target && target !== drivenOnLeg.id) {
+        const targetCar = state.cars.find((c) => c.id === target);
         return showToast(
-          `${person.name} fährt ${drivenCar.name} – „kann fahren" lässt sich erst abwählen, ` +
-          `wenn die Person dort als Fahrer:in entfernt (bzw. dem Auto ausgeplant) wurde`,
+          `${person.name} fährt die ${leg.label} von ${drivenOnLeg.name} und kann für diese ` +
+          `Fahrt nicht zusätzlich in ${targetCar ? targetCar.name : "einem anderen Auto"} mitfahren`,
           true
         );
       }
+    }
+    // „kann fahren" lässt sich nicht abwählen, solange die Person irgendeine
+    // Richtung fährt.
+    const drivenCarAnyLeg = carDrivenBy(person);
+    if (drivenCarAnyLeg && !canDrive) {
+      return showToast(
+        `${person.name} fährt ${drivenCarAnyLeg.name} – „kann fahren" lässt sich erst abwählen, ` +
+        `wenn die Person dort als Fahrer:in entfernt (bzw. dem Auto ausgeplant) wurde`,
+        true
+      );
     }
 
     const previousName = person.name;
@@ -340,6 +345,18 @@ function assignPersonToCarLeg(personId, legKey, carId) {
   if (!carId) {
     person[leg.carField] = null;
     person[leg.pinField] = false;
+    commit();
+    return;
+  }
+
+  // Öffentlicher Verkehr: feste Zuteilung ohne echtes Auto. Wer diese Richtung
+  // selbst fährt, kann nicht gleichzeitig mit dem ÖV reisen.
+  if (isOevValue(carId)) {
+    if (carDrivenBy(person, leg.key)) {
+      return showToast(`${person.name} fährt die ${leg.label} selbst und reist daher nicht mit dem ÖV`, true);
+    }
+    person[leg.carField] = OEV_VALUE;
+    person[leg.pinField] = true;
     commit();
     return;
   }
@@ -611,6 +628,14 @@ function copyHinToRueck() {
     if (person.pinnedRueck) continue;             // fixierte Rückfahrt nicht überschreiben
     if (!person.carIdHin) continue;               // nichts zu spiegeln
     if (person.carIdRueck === person.carIdHin) continue;
+
+    // Öffentlicher Verkehr spiegelt sich direkt (kein Auto, keine Kapazität).
+    if (isOevValue(person.carIdHin)) {
+      person.carIdRueck = OEV_VALUE;
+      person.pinnedRueck = true;
+      copied++;
+      continue;
+    }
 
     const car = state.cars.find((c) => c.id === person.carIdHin);
     if (!car) continue;

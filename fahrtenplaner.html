@@ -170,7 +170,7 @@
         <div class="field"><label>Verfügbar bis (Datum)</label><input id="carToInput" type="date" lang="de-CH" value="2026-07-26"></div>
       </div>
       <button class="add-button" id="btnAddCar">Fahrzeug hinzufügen</button>
-      <button class="add-button" id="btnCancelCarEdit" style="display:none;background:transparent">Bearbeiten abbrechen</button>
+      <button class="add-button secondary" id="btnCancelCarEdit" style="display:none">Bearbeiten abbrechen</button>
       <div class="hint">Das Zeitfenster ist die Spanne, in der das Fahrzeug fahren kann. Mitfahrer:innen müssen komplett hineinpassen.</div>
       <h2 style="margin-top:22px">Fahrzeuge (<span id="carCountLabel">0</span>)</h2>
       <input class="filter-input" id="carFilterInput" aria-label="Fahrzeuge filtern" placeholder="🔍 Fahrzeuge filtern…" oninput="setCarFilter(this.value)">
@@ -212,7 +212,7 @@
         </label>
       </div>
       <button class="add-button" id="btnAddPerson">Person hinzufügen</button>
-      <button class="add-button" id="btnCancelPersonEdit" style="display:none;background:transparent">Bearbeiten abbrechen</button>
+      <button class="add-button secondary" id="btnCancelPersonEdit" style="display:none">Bearbeiten abbrechen</button>
       <div class="hint">Anreise/Abreise beschreibt das eigene Reisefenster. Eine Person passt in ein Fahrzeug, wenn dessen Fenster ihres überdeckt.</div>
       <h2 style="margin-top:22px">Personen (<span id="personCountLabel">0</span>)</h2>
       <input class="filter-input" id="personFilterInput" aria-label="Personen filtern" placeholder="🔍 Personen filtern…" oninput="setPersonFilter(this.value)">

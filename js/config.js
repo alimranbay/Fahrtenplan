@@ -47,6 +47,18 @@ const LEGS = [
   { key: "rueck", carField: "carIdRueck", pinField: "pinnedRueck", label: "Rückfahrt", short: "Rück", arrow: "←" },
 ];
 
+// Sonder-"Fahrzeug" für Personen, die eine Richtung mit dem öffentlichen
+// Verkehr zurücklegen. Wird wie eine feste Zuteilung in carIdHin/carIdRueck
+// gespeichert, verweist aber auf kein echtes Auto: die Person gilt als versorgt
+// (nicht "offen"), belegt aber keinen Sitz und taucht in keiner Auto-Spur auf.
+const OEV_VALUE = "oev";
+const OEV_LABEL = "Fährt mit dem ÖV";
+
+/** true, wenn dieser Zuteilungswert für den öffentlichen Verkehr steht. */
+function isOevValue(value) {
+  return value === OEV_VALUE;
+}
+
 // Die Fahrer:in belegt genau einen Sitz (sie fährt selbst mit). Die Kapazität
 // eines Autos sind alle Sitze; die Fahrer:in wird als Belegung mitgezählt
 // (siehe planning.js: carOccupants / includeDriverOccupant).
