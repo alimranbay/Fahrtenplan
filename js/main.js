@@ -68,6 +68,33 @@ byId("#personToInput").oninput   = renderCarDropdowns;
   setMyOwnerToken(token);
 })();
 
+// ---------- Formulare hinter Knöpfen (Listen zuerst) ----------
+// Die Anlege-Formulare sind standardmässig zugeklappt; ein Knopf (oder das
+// Bearbeiten eines Eintrags) öffnet sie. Wird auch von actions.js über die
+// typeof-Prüfung aufgerufen (beginEdit*/cancel*/add* – Tests laden main.js nicht).
+function setEntryFormVisible(kind, visible) {
+  const isCar = kind === "car";
+  const form  = byId(isCar ? "#carForm" : "#personForm");
+  const btn   = byId(isCar ? "#btnShowCarForm" : "#btnShowPersonForm");
+  if (!form || !btn) return;
+  form.hidden = !visible;
+  btn.setAttribute("aria-expanded", String(visible));
+  btn.textContent = visible
+    ? "Formular schliessen"
+    : isCar ? "+ Neues Fahrzeug" : "+ Neue Person";
+}
+
+byId("#btnShowCarForm").onclick = () => {
+  const willShow = byId("#carForm").hidden;
+  setEntryFormVisible("car", willShow);
+  if (willShow) byId("#carNameInput").focus();
+};
+byId("#btnShowPersonForm").onclick = () => {
+  const willShow = byId("#personForm").hidden;
+  setEntryFormVisible("person", willShow);
+  if (willShow) byId("#personNameInput").focus();
+};
+
 // Blendet die Abbrechen-Knöpfe je nach Bearbeitungsmodus ein/aus und passt
 // die Beschriftung der Anlegen-Knöpfe an. Wird von actions.js aufgerufen.
 function onEditModeChange() {
@@ -136,6 +163,7 @@ function scrollEditFormIntoView(kind) {
 const OVERLAY_SELECTORS = [
   "#backupOverlay", "#feedbackOverlay", "#problemOverlay",
   "#identityOverlay", "#myTripsOverlay", "#personDetailOverlay",
+  "#pickerOverlay",
 ];
 const FOCUSABLE_SELECTOR =
   'button, input, select, textarea, a[href], [tabindex]:not([tabindex="-1"])';
@@ -243,30 +271,74 @@ byId("#btnSubmitFeedback").onclick = submitFeedback;
 // ---------- Drucken / PDF ----------
 byId("#btnPrint").onclick = () => window.print();
 
-// ---------- Klappmenü (Werkzeugleiste auf kleinen Bildschirmen) ----------
+// ---------- Klappmenü (Werkzeugleiste) ----------
+// Zwei Öffner für dasselbe Menü: der ☰-Knopf in der Kopfzeile (Desktop) und
+// "Mehr" in der unteren Navigation (Handy). Es gibt nur EIN Menü-Markup.
 (function initMenuToggle() {
-  const btn  = byId("#btnMenu");
-  const menu = byId("#toolbarActions");
-  if (!btn || !menu) return;
-  const close = () => { menu.classList.remove("open"); btn.setAttribute("aria-expanded", "false"); };
-  btn.onclick = (event) => {
-    event.stopPropagation();
-    const open = menu.classList.toggle("open");
-    btn.setAttribute("aria-expanded", String(open));
+  const menu    = byId("#toolbarActions");
+  const buttons = [byId("#btnMenu"), byId("#btnNavMore")].filter(Boolean);
+  if (!menu || buttons.length === 0) return;
+  let lastOpener = buttons[0];
+  const close = () => {
+    menu.classList.remove("open");
+    for (const b of buttons) b.setAttribute("aria-expanded", "false");
   };
+  for (const btn of buttons) {
+    btn.onclick = (event) => {
+      event.stopPropagation();
+      lastOpener = btn;
+      const open = menu.classList.toggle("open");
+      for (const b of buttons) b.setAttribute("aria-expanded", String(open && b === btn));
+    };
+  }
   // Klick auf eine Aktion oder ausserhalb schliesst das Menü wieder.
   menu.addEventListener("click", (event) => {
     if (event.target.closest(".toolbar-button")) close();
   });
   document.addEventListener("click", (event) => {
-    if (!menu.contains(event.target) && event.target !== btn) close();
+    if (!menu.contains(event.target) && !buttons.includes(event.target.closest("button"))) close();
   });
-  // Escape schliesst das Menü und gibt den Fokus an den Knopf zurück.
+  // Escape schliesst das Menü und gibt den Fokus an den Öffner zurück.
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && menu.classList.contains("open")) {
       close();
-      btn.focus();
+      lastOpener.focus();
     }
+  });
+})();
+
+// ---------- Untere Navigation (nur Handy sichtbar) ----------
+// body[data-view] steuert per CSS (<=860px), welche Ansicht sichtbar ist:
+// "trips" (Karten), "timeline" (Zeitachse), "people"/"cars" (Seitenleiste).
+// Auf dem Desktop ist die Leiste versteckt und data-view wirkungslos.
+function setActiveView(viewKey) {
+  document.body.dataset.view = viewKey;
+  document.querySelectorAll("#bottomNav .nav-item[data-view]").forEach((item) => {
+    const active = item.dataset.view === viewKey;
+    item.classList.toggle("active", active);
+    if (active) item.setAttribute("aria-current", "page");
+    else item.removeAttribute("aria-current");
+  });
+  // Personen/Autos zeigen die Seitenleiste mit dem passenden Bereich; ein
+  // eingeklappter Zustand (Alt-Mechanismus) würde sonst ins Leere führen.
+  if (viewKey === "people" || viewKey === "cars") {
+    setListsCollapsed(false);
+    const paneKey = viewKey === "people" ? "people" : "cars";
+    document.querySelectorAll(".tab").forEach((t) =>
+      t.classList.toggle("active", t.dataset.pane === paneKey));
+    document.querySelectorAll(".pane").forEach((p) => p.classList.remove("active"));
+    const pane = byId("#pane-" + paneKey);
+    if (pane) pane.classList.add("active");
+    window.scrollTo({ top: 0 });
+  }
+}
+
+(function initBottomNav() {
+  const nav = byId("#bottomNav");
+  if (!nav) return;
+  nav.addEventListener("click", (event) => {
+    const item = event.target.closest(".nav-item[data-view]");
+    if (item) setActiveView(item.dataset.view);
   });
 })();
 
@@ -320,6 +392,9 @@ function openPersonDetailOverlay(personId) {
 
   byId("#personDetailTitle").textContent = `Details – ${person.name}`;
 
+  // Bearbeiten dürfen Admins und die Person selbst (ownerToken).
+  const editable = canModify(person);
+
   const legHtml = LEGS.map((leg) => {
     const dayIso = leg.key === "rueck" ? person.travelTo : person.travelFrom;
     const dateText = dayIso ? formatSwissDate(dayIso) : "kein Datum";
@@ -327,11 +402,15 @@ function openPersonDetailOverlay(personId) {
     const carText = isOevValue(person[leg.carField]) ? "🚆 mit dem ÖV" : car ? escapeHtml(car.name) : "noch nicht zugeteilt";
     const legDriver = car ? carDriverName(car, leg.key) : "";
     const driver = legDriver ? `<div class="meta">🚗 Fahrer:in: ${escapeHtml(legDriver)}</div>` : "";
+    const change = editable
+      ? `<div class="actions"><button class="mini-button" onclick="openCarPickerFromDetail('${person.id}', '${leg.key}')">Auto ändern</button></div>`
+      : "";
     return `<div class="card">
         <div class="name">${leg.arrow} ${leg.label}</div>
         <div class="meta">Datum: ${escapeHtml(dateText)}</div>
         <div class="meta">Fahrzeug: ${carText}</div>
         ${driver}
+        ${change}
       </div>`;
   }).join("");
 
@@ -343,6 +422,86 @@ function openPersonDetailOverlay(personId) {
 
   openOverlay(byId("#personDetailOverlay"));
 }
+
+// ---------- Zuteilungs-Auswahl (Bottom-Sheet aus der Fahrten-Ansicht) ----------
+// Merkt sich, worauf sich die offene Auswahl bezieht. Zwei Modi:
+// "seat" (freien Platz eines Autos besetzen → Personenliste) und
+// "car" (Auto für eine Person wählen → Fahrzeugliste).
+let pickerContext = null;
+
+/** Öffnet die Personen-Auswahl für einen freien Platz. */
+function openSeatPicker(carId, legKey) {
+  const car = state.cars.find((c) => c.id === carId);
+  const leg = LEGS.find((l) => l.key === legKey);
+  if (!car || !leg) return;
+  pickerContext = { mode: "seat", carId, legKey };
+  byId("#pickerTitle").textContent = `${leg.arrow} ${leg.label} · ${car.name}`;
+  byId("#pickerHint").textContent = "Wer soll hier mitfahren? Nicht wählbare Personen nennen den Grund.";
+  byId("#pickerList").innerHTML = buildSeatPickerHtml(car, legKey);
+  openPickerOverlay();
+}
+
+/** Öffnet die Fahrzeug-Auswahl für eine Person. */
+function openCarPicker(personId, legKey) {
+  const person = state.people.find((p) => p.id === personId);
+  const leg = LEGS.find((l) => l.key === legKey);
+  if (!person || !leg) return;
+  pickerContext = { mode: "car", personId, legKey };
+  byId("#pickerTitle").textContent = `${leg.arrow} ${leg.label} · ${person.name}`;
+  byId("#pickerHint").textContent = "Auto wählen – nicht passende Autos nennen den Grund.";
+  byId("#pickerList").innerHTML = buildCarPickerHtml(person, legKey);
+  openPickerOverlay();
+}
+
+/** Blendet die Auswahl ein; ein bereits offenes Overlay schliesst vorher
+    (es ist stets höchstens ein Overlay sichtbar – siehe Overlay-Helfer). */
+function openPickerOverlay() {
+  const open = currentOpenOverlay();
+  if (open && open.id !== "pickerOverlay") closeOverlay(open);
+  openOverlay(byId("#pickerOverlay"));
+}
+
+/** Aus der Personen-Detailansicht: dort schliessen, Auswahl öffnen. */
+function openCarPickerFromDetail(personId, legKey) {
+  openCarPicker(personId, legKey);
+}
+
+byId("#btnClosePicker").onclick = () => closeOverlay(byId("#pickerOverlay"));
+
+// Auswahl getroffen: die bestehende, validierende Aktion übernimmt alles
+// (Kapazität, Warn-Toasts, commit/undo/sync) – hier nur Werte durchreichen.
+byId("#pickerList").addEventListener("click", (event) => {
+  const option = event.target.closest("[data-pick-person], [data-pick-car]");
+  if (!option || option.disabled || !pickerContext) return;
+  const { mode, legKey } = pickerContext;
+  if (mode === "seat" && option.dataset.pickPerson !== undefined) {
+    assignPersonToCarLeg(option.dataset.pickPerson, legKey, pickerContext.carId);
+  } else if (mode === "car" && option.dataset.pickCar !== undefined) {
+    assignPersonToCarLeg(pickerContext.personId, legKey, option.dataset.pickCar);
+  } else {
+    return;
+  }
+  pickerContext = null;
+  closeOverlay(byId("#pickerOverlay"));
+});
+
+// Tippen in der Fahrten-Kartenansicht: freier Platz → Personen-Auswahl,
+// offene Person → Fahrzeug-Auswahl, zugeteilte Person → Detailansicht.
+// Delegation auf dem dauerhaften Container (Karten werden neu gerendert).
+(function initTripsViewInteraction() {
+  const container = byId("#tripsBody");
+  if (!container) return;
+  container.addEventListener("click", (event) => {
+    const seat = event.target.closest(".seat.free");
+    if (seat) return openSeatPicker(seat.dataset.carId, seat.dataset.legKey);
+    const person = event.target.closest(".trip-person");
+    if (!person) return;
+    if (person.classList.contains("open") && person.dataset.legKey) {
+      return openCarPicker(person.dataset.personId, person.dataset.legKey);
+    }
+    openPersonDetailOverlay(person.dataset.personId);
+  });
+})();
 
 /** Öffnet die "Meine Fahrten"-Ansicht und wählt optional eine Person vor. */
 function openMyTripsOverlay(preselectId) {
@@ -581,9 +740,10 @@ byId("#btnIdentityConfirm").onclick = () => {
     // Zum Personen-Formular wechseln, damit die Person sich selbst anlegt.
     // Eingeklappte Bereiche vorher öffnen – sonst scrollten wir ins Leere.
     closeIdentityPrompt();
-    setListsCollapsed(false);
-    const tab = document.querySelector('.tab[data-pane="people"]');
-    if (tab) tab.click();
+    // Auf dem Handy zeigt erst die Personen-Ansicht die Seitenleiste;
+    // das zugeklappte Formular muss ausserdem geöffnet werden.
+    setActiveView("people");
+    setEntryFormVisible("person", true);
     const input = byId("#personNameInput");
     if (input) {
       if (typeof scrollEditFormIntoView === "function") scrollEditFormIntoView("person");

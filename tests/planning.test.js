@@ -493,3 +493,72 @@ test("collectPlanProblems meldet car-window-violated, wenn der Fahrttag ausserha
   const problems = ctx.collectPlanProblems();
   assert.ok(problems.some((p) => p.type === "car-window-violated" && p.legKey === "hin"));
 });
+
+// ---------------------------------------------------------------------
+//  Fahrten-Kartenansicht (Runde 17): tripCardData / buildTripsOverview
+// ---------------------------------------------------------------------
+
+test("tripCardData: Fahrer:in belegt einen Sitz, freie Plätze stimmen", () => {
+  const { ctx } = createApp();
+  ctx.state.people = [
+    person({ id: "d", name: "Dora", travelFrom: "2026-07-12", travelTo: "2026-07-18", canDrive: true, carIdHin: "c1" }),
+    person({ id: "a", name: "Anna", travelFrom: "2026-07-12", travelTo: "2026-07-18", carIdHin: "c1" }),
+  ];
+  ctx.state.cars = [car({ id: "c1", driverHin: "Dora", totalSeats: 4 })];
+  const data = ctx.tripCardData(ctx.state.cars[0], "hin");
+  assert.equal(data.driverName, "Dora");
+  assert.equal(data.driverPerson.id, "d");
+  // Mitfahrer:innen ohne die Fahrer:in.
+  assert.deepEqual(data.passengers.map((p) => p.id), ["a"]);
+  assert.equal(data.seats, 4);
+  assert.equal(data.usedSeats, 2); // Anna + Fahrer:in
+  assert.equal(data.freeSeats, 2);
+  assert.equal(data.over, false);
+  // Fahrttag = Anreise der Fahrer:in.
+  assert.equal(data.travelDate, "2026-07-12");
+});
+
+test("tripCardData: ohne Fahrer:in kein Fahrer-Sitz, Fahrttag von Mitfahrer:innen", () => {
+  const { ctx } = createApp();
+  ctx.state.people = [
+    person({ id: "a", name: "Anna", travelFrom: "2026-07-13", travelTo: "2026-07-18", carIdHin: "c1" }),
+  ];
+  ctx.state.cars = [car({ id: "c1", totalSeats: 3 })];
+  const data = ctx.tripCardData(ctx.state.cars[0], "hin");
+  assert.equal(data.driverName, "");
+  assert.equal(data.driverPerson, null);
+  assert.equal(data.usedSeats, 1);
+  assert.equal(data.freeSeats, 2);
+  assert.equal(data.travelDate, "2026-07-13");
+  assert.equal(data.driverGap, "missing");
+});
+
+test("tripCardData: Überbelegung wird erkannt (over, freeSeats 0)", () => {
+  const { ctx } = createApp();
+  ctx.state.people = [
+    person({ id: "a", name: "Anna", travelFrom: "2026-07-12", carIdHin: "c1" }),
+    person({ id: "b", name: "Berta", travelFrom: "2026-07-12", carIdHin: "c1" }),
+  ];
+  ctx.state.cars = [car({ id: "c1", totalSeats: 1 })];
+  const data = ctx.tripCardData(ctx.state.cars[0], "hin");
+  assert.equal(data.over, true);
+  assert.equal(data.freeSeats, 0);
+});
+
+test("buildTripsOverview: je Richtung Karten, ÖV- und offene Personen", () => {
+  const { ctx } = createApp();
+  ctx.state.cars = [car({ id: "c1" })];
+  ctx.state.people = [
+    person({ id: "a", name: "Anna", carIdHin: "c1", carIdRueck: null }),
+    person({ id: "b", name: "Berta", carIdHin: "oev", carIdRueck: "c1" }),
+  ];
+  const overview = ctx.buildTripsOverview();
+  assert.equal(overview.legs.length, 2);
+  const hin = overview.legs.find((l) => l.leg.key === "hin");
+  const rueck = overview.legs.find((l) => l.leg.key === "rueck");
+  assert.equal(hin.cards.length, 1);
+  assert.deepEqual(hin.oevPeople.map((p) => p.id), ["b"]);
+  assert.deepEqual(hin.unassignedPeople.map((p) => p.id), []);
+  assert.deepEqual(rueck.unassignedPeople.map((p) => p.id), ["a"]);
+  assert.deepEqual(rueck.oevPeople, []);
+});

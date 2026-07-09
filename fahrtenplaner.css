@@ -212,7 +212,8 @@ aside { border-right: 1px solid var(--line); overflow-y: auto; background: var(-
    steht, notfalls mitten im Wort umbrechen. overflow-wrap wird vererbt und
    deckt so auch verschachtelte .name/.meta/.chip-Texte mit ab. */
 #carListContainer, #personListContainer,
-.lane-label, .unassigned-person, .combo-list {
+.lane-label, .unassigned-person, .combo-list,
+#tripsBody {
   overflow-wrap: anywhere;
   word-break: break-word;
 }
@@ -274,6 +275,18 @@ aside { border-right: 1px solid var(--line); overflow-y: auto; background: var(-
 .combo-option.combo-add:hover,
 .combo-option.combo-add.active { background: var(--panel-2) }
 .combo-empty { padding: 10px; font-size: 12.5px; color: var(--ink-faint) }
+
+/* ---------- Zuteilungs-Auswahl (#pickerOverlay) ---------- */
+#pickerList {
+  margin-top: 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg);
+  overflow: hidden;
+}
+#pickerList .combo-option { min-height: 44px }
+#pickerList .combo-option:disabled { opacity: .55; cursor: default; background: transparent }
+.picker-note { font-size: 11.5px; color: var(--ink-faint) }
 
 .feedback-message { margin-top: 7px; font-size: 13.5px; line-height: 1.45; white-space: pre-wrap; word-break: break-word }
 
@@ -518,6 +531,169 @@ aside { border-right: 1px solid var(--line); overflow-y: auto; background: var(-
   font-weight: 600;
 }
 
+/* ---------- Untere Navigation (nur Handy) ----------
+   EINE Navigation statt drei Mechanismen (Klappmenü, Seitenleisten-Tabs,
+   Ein-/Ausklapp-Knopf). Welche Ansicht sichtbar ist, steuert body[data-view];
+   alle Regeln dazu sind auf <=860px beschränkt – der Desktop bleibt wie er ist. */
+.bottom-nav { display: none }
+
+/* Die Kartenansicht existiert nur auf dem Handy; Desktop zeigt sie nie. */
+#view-trips { display: none }
+
+@media (max-width: 860px) {
+  .bottom-nav {
+    display: flex;
+    position: fixed;
+    inset: auto 0 0 0;
+    z-index: 45;
+    background: var(--panel);
+    border-top: 1px solid var(--line);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .nav-item {
+    flex: 1;
+    min-width: 0;
+    min-height: 54px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    background: none;
+    border: none;
+    color: var(--ink-dim);
+    font-size: 16px;
+  }
+  .nav-item span { font-size: 10.5px; font-family: var(--mono); letter-spacing: .3px }
+  .nav-item.active { color: var(--accent) }
+  .nav-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px }
+
+  /* Inhalt und Toast müssen über der festen Leiste enden. */
+  body { padding-bottom: calc(60px + env(safe-area-inset-bottom)) }
+  #toast { bottom: calc(72px + env(safe-area-inset-bottom)) }
+
+  /* Alte Navigations-Mechanismen weichen der unteren Leiste. */
+  .menu-toggle { display: none }
+  .tabs { display: none }
+
+  /* Ansichts-Umschaltung: body[data-view] bestimmt, was sichtbar ist.
+     !important, weil render.js einzelne Bereiche per style.display steuert
+     (z.B. #unassignedWrap) – die Ansicht hat das letzte Wort. */
+  body[data-view="trips"] #view-trips { display: block }
+  body[data-view="trips"] .board-head,
+  body[data-view="trips"] #boardBody,
+  body[data-view="trips"] .unassigned { display: none !important }
+  body[data-view="trips"] aside,
+  body[data-view="timeline"] aside { display: none }
+  body[data-view="people"] .board,
+  body[data-view="cars"] .board { display: none }
+  /* Die Legende braucht auf dem Handy zu viel Platz. */
+  .board-head .legend { display: none }
+
+  /* ---------- Daumen-Freundlichkeit: ~44px-Tipp-Ziele ---------- */
+  .toolbar-button { min-height: 44px }
+  .mini-button { min-height: 40px; padding: 8px 14px; font-size: 12.5px }
+  .add-button { min-height: 46px }
+  .trip-person, .seat.free { min-height: 44px }
+  .combo-option { min-height: 48px }
+  /* 16px Schriftgrösse verhindert den automatischen Zoom von iOS beim
+     Fokussieren von Eingabefeldern. */
+  .field input, .field select, .field textarea, .filter-input {
+    min-height: 44px;
+    font-size: 16px;
+  }
+  .unassigned-person select { min-height: 40px; font-size: 13px }
+  .card select { min-height: 40px }
+}
+
+/* ---------- Fahrten-Kartenansicht ----------
+   Vertikale Karten je Richtung – kein seitliches Scrollen. Personen und
+   freie Plätze sind grosse Tipp-Ziele (>= 44px auf dem Handy). */
+#tripsBody { padding: 14px 16px 20px }
+
+.trip-leg > h3 {
+  font-size: 13px;
+  font-family: var(--mono);
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: var(--ink-dim);
+  margin: 18px 0 10px;
+}
+.trip-leg:first-child > h3 { margin-top: 4px }
+
+.trip-card {
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 12px;
+  margin-bottom: 10px;
+}
+.trip-card.mine {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+  background: rgba(198, 216, 74, .1);
+}
+.trip-card.over { border-left: 4px solid var(--bad) }
+
+.trip-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.trip-head > * { min-width: 0 }
+.trip-car-name { font-weight: 600; font-size: 14.5px }
+.trip-mine-badge { flex: 0 0 auto }
+.trip-date { margin-left: auto; font-family: var(--mono); font-size: 11.5px; color: var(--ink-dim); white-space: nowrap }
+
+.trip-meta { font-size: 12px; color: var(--ink-dim); margin-top: 4px }
+.trip-meta.warn { color: var(--warn) }
+
+.trip-seats { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px }
+
+.trip-person {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  color: var(--ink);
+  font-size: 13px;
+  padding: 7px 11px;
+  min-height: 36px;
+}
+.trip-person:hover { border-color: var(--accent); color: var(--accent) }
+.trip-person:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+.trip-person.me {
+  border-color: var(--accent);
+  background: rgba(198, 216, 74, .15);
+  font-weight: 600;
+}
+.trip-person.bad-fit { border-color: var(--warn); color: var(--warn) }
+.trip-person.open { border-color: var(--warn) }
+
+.seat.free {
+  background: none;
+  border: 1px dashed var(--ink-faint);
+  border-radius: var(--radius);
+  color: var(--ink-dim);
+  font-size: 13px;
+  padding: 7px 11px;
+  min-height: 36px;
+}
+.seat.free:hover { border-color: var(--accent); color: var(--accent) }
+.seat.free:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+
+.trip-extra { margin: 12px 0 18px }
+.trip-extra > h4 {
+  font-size: 11px;
+  font-family: var(--mono);
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: var(--ink-faint);
+  margin: 0 0 8px;
+}
+.trip-extra.open > h4 { color: var(--warn) }
+.trip-extra .trip-person { margin: 0 6px 6px 0 }
+
 /* ---------- Overlay (Sicherungs-Verlauf) ---------- */
 .overlay {
   position: fixed; inset: 0; z-index: 50;
@@ -532,6 +708,34 @@ aside { border-right: 1px solid var(--line); overflow-y: auto; background: var(-
 }
 .overlay-head { display: flex; align-items: center; justify-content: space-between; gap: 12px }
 .overlay-head h2 { margin: 0 }
+
+/* Auf dem Handy werden alle Overlays zu Bottom-Sheets: volle Breite, unten
+   angedockt, mit Wisch-Griff-Optik – daumenfreundlicher als ein Fenster in
+   der Bildschirmmitte. Markup und JS bleiben unverändert. */
+@media (max-width: 860px) {
+  .overlay { align-items: flex-end; padding: 24px 0 0 }
+  .overlay-panel {
+    width: 100%;
+    max-height: 88dvh;
+    border-radius: 14px 14px 0 0;
+    border-bottom: none;
+    padding-bottom: calc(20px + env(safe-area-inset-bottom));
+  }
+  /* Das "Mehr"-/☰-Menü ebenfalls als Bottom-Sheet statt Dropdown oben. */
+  header .toolbar-actions.open {
+    position: fixed;
+    inset: auto 0 0 0;
+    top: auto;
+    width: 100%;
+    max-height: 70dvh;
+    overflow-y: auto;
+    border-radius: 14px 14px 0 0;
+    border-bottom: none;
+    padding-bottom: calc(16px + env(safe-area-inset-bottom));
+    box-shadow: 0 -12px 30px rgba(0, 0, 0, .45);
+    z-index: 60;
+  }
+}
 
 /* ---------- "Nicht zugeteilt"-Leiste ---------- */
 .unassigned { padding: 14px 20px; border-top: 1px solid var(--line); margin-top: 8px }

@@ -63,6 +63,7 @@ function addCar() {
   });
 
   byId("#carNameInput").value = "";
+  if (typeof setEntryFormVisible === "function") setEntryFormVisible("car", false);
   commit();
   showToast("Fahrzeug hinzugefügt");
 }
@@ -186,6 +187,7 @@ function addPerson() {
   // erfasste Personen unbemerkt alle demselben Auto fest zugeteilt.
   byId("#personCarHinSelect").value   = "";
   byId("#personCarRueckSelect").value = "";
+  if (typeof setEntryFormVisible === "function") setEntryFormVisible("person", false);
   commit();
   showToast("Person hinzugefügt");
 }
@@ -201,6 +203,7 @@ function beginEditCar(/** @type {string} */ carId) {
   byId("#carFromInput").value  = car.availableFrom;
   byId("#carToInput").value    = car.availableTo;
   if (typeof onEditModeChange === "function") onEditModeChange();
+  if (typeof setEntryFormVisible === "function") setEntryFormVisible("car", true);
   renderEverything();
   if (typeof scrollEditFormIntoView === "function") scrollEditFormIntoView("car");
 }
@@ -210,6 +213,7 @@ function cancelCarEdit() {
   editingCarId = null;
   byId("#carNameInput").value = "";
   if (typeof onEditModeChange === "function") onEditModeChange();
+  if (typeof setEntryFormVisible === "function") setEntryFormVisible("car", false);
   renderEverything();
 }
 
@@ -229,6 +233,7 @@ function beginEditPerson(/** @type {string} */ personId) {
   byId("#personCarHinSelect").value   = person.carIdHin   || "";
   byId("#personCarRueckSelect").value = person.carIdRueck || "";
   if (typeof onEditModeChange === "function") onEditModeChange();
+  if (typeof setEntryFormVisible === "function") setEntryFormVisible("person", true);
   renderEverything();
   if (typeof scrollEditFormIntoView === "function") scrollEditFormIntoView("person");
 }
@@ -241,6 +246,7 @@ function cancelPersonEdit() {
   byId("#personCarHinSelect").value   = "";
   byId("#personCarRueckSelect").value = "";
   if (typeof onEditModeChange === "function") onEditModeChange();
+  if (typeof setEntryFormVisible === "function") setEntryFormVisible("person", false);
   renderEverything();
 }
 

@@ -6,7 +6,7 @@
   <title>Fahrtenplaner</title>
   <link rel="stylesheet" href="fahrtenplaner.css">
 </head>
-<body>
+<body data-view="trips">
 
 <header>
   <div class="brand">
@@ -132,6 +132,19 @@
   </div>
 </div>
 
+<!-- Zuteilungs-Auswahl (Bottom-Sheet): Platz besetzen (Personenliste) oder
+     Auto wählen (Fahrzeugliste) – geöffnet aus der Fahrten-Kartenansicht. -->
+<div id="pickerOverlay" class="overlay" style="display:none" role="dialog" aria-modal="true" aria-labelledby="pickerTitle">
+  <div class="overlay-panel">
+    <div class="overlay-head">
+      <h2 id="pickerTitle">Auswahl</h2>
+      <button class="toolbar-button" id="btnClosePicker">Schliessen</button>
+    </div>
+    <div class="hint" id="pickerHint"></div>
+    <div id="pickerList"></div>
+  </div>
+</div>
+
 <!-- Personen-Details: schreibgeschützte Übersicht der Fahrten einer angeklickten Person -->
 <div id="personDetailOverlay" class="overlay" style="display:none" role="dialog" aria-modal="true" aria-labelledby="personDetailTitle">
   <div class="overlay-panel">
@@ -153,6 +166,10 @@
 
     <!-- FAHRZEUGE -->
     <div class="pane" id="pane-cars">
+      <!-- Liste zuerst: das Formular öffnet sich erst auf Knopfdruck (oder
+           beim Bearbeiten) – so ist der Bestand sofort sichtbar. -->
+      <button class="add-button secondary form-toggle" id="btnShowCarForm" aria-expanded="false" aria-controls="carForm">+ Neues Fahrzeug</button>
+      <div class="entry-form" id="carForm" hidden>
       <h2>Neues Fahrzeug</h2>
       <div class="field">
         <label>Bezeichnung <span class="req" title="Pflichtfeld">*</span></label>
@@ -172,6 +189,7 @@
       <button class="add-button" id="btnAddCar">Fahrzeug hinzufügen</button>
       <button class="add-button secondary" id="btnCancelCarEdit" style="display:none">Bearbeiten abbrechen</button>
       <div class="hint">Das Zeitfenster ist die Spanne, in der das Fahrzeug fahren kann. Mitfahrer:innen müssen komplett hineinpassen.</div>
+      </div>
       <h2 style="margin-top:22px">Fahrzeuge (<span id="carCountLabel">0</span>)</h2>
       <input class="filter-input" id="carFilterInput" aria-label="Fahrzeuge filtern" placeholder="🔍 Fahrzeuge filtern…" oninput="setCarFilter(this.value)">
       <div id="carListContainer"></div>
@@ -179,6 +197,8 @@
 
     <!-- PERSONEN -->
     <div class="pane active" id="pane-people">
+      <button class="add-button secondary form-toggle" id="btnShowPersonForm" aria-expanded="false" aria-controls="personForm">+ Neue Person</button>
+      <div class="entry-form" id="personForm" hidden>
       <h2>Neue Person</h2>
       <div class="field">
         <label>Name <span class="req" title="Pflichtfeld">*</span></label>
@@ -214,6 +234,7 @@
       <button class="add-button" id="btnAddPerson">Person hinzufügen</button>
       <button class="add-button secondary" id="btnCancelPersonEdit" style="display:none">Bearbeiten abbrechen</button>
       <div class="hint">Anreise/Abreise beschreibt das eigene Reisefenster. Eine Person passt in ein Fahrzeug, wenn dessen Fenster ihres überdeckt.</div>
+      </div>
       <h2 style="margin-top:22px">Personen (<span id="personCountLabel">0</span>)</h2>
       <input class="filter-input" id="personFilterInput" aria-label="Personen filtern" placeholder="🔍 Personen filtern…" oninput="setPersonFilter(this.value)">
       <div id="personListContainer"></div>
@@ -232,6 +253,9 @@
         <span><i class="swatch" style="background:rgba(198,216,74,.25);border:1px dashed var(--accent)"></i>Fahrzeug verfügbar</span>
       </div>
     </div>
+    <!-- Fahrten-Kartenansicht: mobile Standardansicht (Runde 17). Sichtbarkeit
+         steuert das CSS über body[data-view]; auf dem Desktop versteckt. -->
+    <div id="view-trips"><div id="tripsBody"></div></div>
     <div id="boardBody"></div>
     <div class="unassigned" id="unassignedWrap" style="display:none">
       <h3>Nicht zugeteilt (<span id="unassignedCountLabel">0</span>)</h3>
@@ -239,6 +263,17 @@
     </div>
   </section>
 </main>
+
+<!-- Untere Navigation (nur Handy): ersetzt Klappmenü, Seitenleisten-Tabs und
+     Ein-/Ausklapp-Knopf als EINE Navigation. "Mehr" öffnet das bestehende
+     Aktionsmenü. Auf dem Desktop per CSS versteckt. -->
+<nav class="bottom-nav" id="bottomNav" aria-label="Hauptnavigation">
+  <button class="nav-item active" data-view="trips" aria-current="page">🚗<span>Fahrten</span></button>
+  <button class="nav-item" data-view="timeline">📅<span>Zeitachse</span></button>
+  <button class="nav-item" data-view="people">👤<span>Personen</span></button>
+  <button class="nav-item" data-view="cars">🚘<span>Autos</span></button>
+  <button class="nav-item" id="btnNavMore" aria-expanded="false" aria-controls="toolbarActions">⋯<span>Mehr</span></button>
+</nav>
 
 <div id="toast"></div>
 

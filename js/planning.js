@@ -729,6 +729,59 @@ function collectPlanProblems() {
 }
 
 /**
+ * Alles, was eine Fahrten-Karte (Kartenansicht) über ein Fahrzeug auf einer
+ * Richtung wissen muss. Rein lesend; setzt bestehende Regeln zusammen
+ * (Fahrttag, Sitzbedarf, Fahrer:in), statt sie zu duplizieren.
+ * @param {Car}    car
+ * @param {string} legKey "hin" oder "rueck"
+ * @returns {{ car: Car, legKey: string, travelDate: string | null,
+ *   driverName: string, driverPerson: Person | null, passengers: Person[],
+ *   seats: number, usedSeats: number, freeSeats: number, over: boolean,
+ *   driverGap: null | "missing" | "uncovered" }}
+ */
+function tripCardData(car, legKey) {
+  const legField     = legKey === "rueck" ? "carIdRueck" : "carIdHin";
+  const driverName   = carDriverName(car, legKey);
+  const driverPerson = driverName ? findPersonByName(driverName) : null;
+  const passengers   = carPassengers(car, legField).filter(
+    (p) => !driverPerson || p.id !== driverPerson.id
+  );
+  const seats     = passengerSeats(car);
+  const usedSeats = peakSeatsOnLeg(car, legKey);
+  return {
+    car,
+    legKey,
+    travelDate: effectiveTravelDate(car, legKey),
+    driverName,
+    driverPerson: driverPerson || null,
+    passengers,
+    seats,
+    usedSeats,
+    freeSeats: Math.max(0, seats - usedSeats),
+    over: usedSeats > seats,
+    driverGap: legDriverGap(car, legKey),
+  };
+}
+
+/**
+ * Datengrundlage der Fahrten-Kartenansicht: je Richtung alle Fahrzeug-Karten
+ * plus die Personen, die mit dem ÖV reisen oder noch offen sind. Unsortiert –
+ * die Anzeige-Sortierung übernimmt render.js.
+ * @returns {{ legs: { leg: typeof LEGS[0], cards: ReturnType<typeof tripCardData>[],
+ *   oevPeople: Person[], unassignedPeople: Person[] }[] }}
+ */
+function buildTripsOverview() {
+  return {
+    legs: LEGS.map((leg) => ({
+      leg,
+      cards: state.cars.map((car) => tripCardData(car, leg.key)),
+      oevPeople: state.people.filter((p) => isOevValue(p[leg.carField])),
+      unassignedPeople: state.people.filter((p) => !p[leg.carField]),
+    })),
+  };
+}
+
+/**
  * Kennzahlen für die Kopfzeile: belegte Plätze je Richtung, Gesamtzahl der
  * Mitfahrer-Plätze und Anzahl noch offener Fahrten. Rein lesend.
  * @returns {{ carsCount: number, peopleCount: number, totalSeats: number,

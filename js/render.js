@@ -603,12 +603,223 @@ function renderUnassignedBar() {
     .join("");
 }
 
+// ---------------------------------------------------------------------
+//  Fahrten-Kartenansicht (mobile Standardansicht)
+//  Eine vertikale Karten-Liste je Richtung: Wer sitzt in welchem Auto,
+//  wann fährt es, wo ist noch Platz? Beantwortet die Mitfahrer:innen-Frage
+//  ohne seitliches Scrollen; die Zeitachse bleibt für die Übersicht.
+// ---------------------------------------------------------------------
+
+/** true, wenn die eigene Person in dieser Karte sitzt oder sie fährt. */
+function tripCardIsMine(cardData) {
+  if (cardData.driverPerson && isSelfPerson(cardData.driverPerson)) return true;
+  return cardData.passengers.some(isSelfPerson);
+}
+
+/**
+ * HTML einer einzelnen Fahrten-Karte. Personen sind Knöpfe (data-person-id →
+ * Detailansicht), freie Plätze sind Knöpfe (data-car-id/-leg-key → Platz
+ * besetzen); die Verdrahtung übernimmt main.js per Delegation auf #tripsBody.
+ * @param {ReturnType<typeof tripCardData>} data
+ * @returns {string}
+ */
+function buildTripCard(data) {
+  const { car, legKey } = data;
+  const mine = tripCardIsMine(data);
+
+  const dateText = data.travelDate
+    ? `fährt am ${formatShortDate(data.travelDate)}`
+    : "Fahrttag offen";
+
+  const driverRow = data.driverName
+    ? `<div class="trip-meta">🚗 Fahrer:in: ${escapeHtml(data.driverName)}${
+        data.driverGap === "uncovered" ? ` <span class="fit-warn">⚠ fährt nicht mit</span>` : ""
+      }</div>`
+    : `<div class="trip-meta warn">⚠ Keine Fahrer:in für die ${legKey === "rueck" ? "Rückfahrt" : "Hinfahrt"}</div>`;
+
+  // Beleger:innen: Fahrer:in zuerst (falls Person bekannt), dann Mitfahrer:innen.
+  const occupants = [];
+  if (data.driverPerson) {
+    occupants.push(
+      `<button type="button" class="trip-person${isSelfPerson(data.driverPerson) ? " me" : ""}"
+         data-person-id="${escapeHtml(data.driverPerson.id)}">🚗 ${escapeHtml(data.driverPerson.name)}</button>`
+    );
+  }
+  for (const person of sortedByName(data.passengers)) {
+    const badFit = !personLegDateMatch(person, car, legKey);
+    occupants.push(
+      `<button type="button" class="trip-person${isSelfPerson(person) ? " me" : ""}${badFit ? " bad-fit" : ""}"
+         data-person-id="${escapeHtml(person.id)}"${badFit ? ` title="Reisetag passt nicht zum Fahrttag des Autos"` : ""}>${escapeHtml(person.name)}${badFit ? " ⚠" : ""}</button>`
+    );
+  }
+  for (let i = 0; i < data.freeSeats; i++) {
+    occupants.push(
+      `<button type="button" class="seat free" data-car-id="${escapeHtml(car.id)}"
+         data-leg-key="${escapeHtml(legKey)}" title="Freien Platz besetzen">+ frei</button>`
+    );
+  }
+
+  const overNote = data.over
+    ? `<div class="trip-meta" style="color:var(--bad)">⛔ Überbelegt (${data.usedSeats}/${data.seats})</div>`
+    : "";
+
+  return `
+    <article class="trip-card${mine ? " mine" : ""}${data.over ? " over" : ""}">
+      <div class="trip-head">
+        <span class="trip-car-name">${escapeHtml(car.name)}</span>
+        ${mine ? `<span class="chip car trip-mine-badge">Dein Auto</span>` : ""}
+        <span class="trip-date">${escapeHtml(dateText)}</span>
+      </div>
+      ${driverRow}
+      <div class="trip-meta">${data.usedSeats}/${data.seats} Plätze belegt</div>
+      ${overNote}
+      <div class="trip-seats">${occupants.join("")}</div>
+    </article>`;
+}
+
+/**
+ * Zeichnet die Fahrten-Kartenansicht in #tripsBody: je Richtung die Auto-
+ * Karten (die eigene zuoberst), danach ÖV-Reisende und offene Zuteilungen.
+ */
+function renderTripsView() {
+  const container = byId("#tripsBody");
+  if (!container) return;
+
+  if (state.cars.length === 0 && state.people.length === 0) {
+    container.innerHTML = `
+      <div class="empty">
+        <div class="big">Noch keine Fahrten</div>
+        Lege Fahrzeuge und Personen an, um die Übersicht zu sehen.
+      </div>`;
+    return;
+  }
+
+  const overview = buildTripsOverview();
+  container.innerHTML = overview.legs
+    .map(({ leg, cards, oevPeople, unassignedPeople }) => {
+      // Alphabetisch, aber die eigene Karte zuoberst – die eigene Fahrt ist
+      // die häufigste Frage an diese Ansicht.
+      const sorted = sortedByName(cards.map((c) => ({ ...c, name: c.car.name })))
+        .sort((a, b) => Number(tripCardIsMine(b)) - Number(tripCardIsMine(a)));
+      const cardsHtml = sorted.map(buildTripCard).join("") ||
+        `<div class="hint">Noch keine Fahrzeuge.</div>`;
+
+      const oevHtml = oevPeople.length
+        ? `<div class="trip-extra"><h4>🚆 Mit dem ÖV</h4>${sortedByName(oevPeople)
+            .map((p) => `<button type="button" class="trip-person${isSelfPerson(p) ? " me" : ""}"
+               data-person-id="${escapeHtml(p.id)}">${escapeHtml(p.name)}</button>`)
+            .join("")}</div>`
+        : "";
+
+      const openHtml = unassignedPeople.length
+        ? `<div class="trip-extra open"><h4>⚠ Nicht zugeteilt (${unassignedPeople.length})</h4>${sortedByName(unassignedPeople)
+            .map((p) => `<button type="button" class="trip-person open${isSelfPerson(p) ? " me" : ""}"
+               data-person-id="${escapeHtml(p.id)}" data-leg-key="${escapeHtml(leg.key)}"
+               title="Auto für ${escapeHtml(p.name)} wählen">${escapeHtml(p.name)} · ${escapeHtml(formatShortDate(leg.key === "rueck" ? p.travelTo : p.travelFrom))}</button>`)
+            .join("")}</div>`
+        : "";
+
+      return `
+        <section class="trip-leg">
+          <h3>${leg.arrow} ${leg.label}</h3>
+          ${cardsHtml}
+          ${oevHtml}
+          ${openHtml}
+        </section>`;
+    })
+    .join("");
+}
+
+// ---------------------------------------------------------------------
+//  Zuteilungs-Auswahl (Bottom-Sheet-Listen)
+//  Grosse Tipp-Ziele statt <select>-Dropdowns. Nicht wählbare Einträge
+//  bleiben sichtbar und nennen den Grund – dieselbe Logik wie die
+//  Formular-Dropdowns (carLegDisableReason).
+// ---------------------------------------------------------------------
+
+/**
+ * Liste aller Personen als Auswahl, um einen freien Platz in `car` auf der
+ * Richtung `legKey` zu besetzen. Bereits sitzende Personen dieses Autos
+ * fehlen; wer woanders sitzt, ist wählbar (Umzug) mit Hinweis.
+ * @param {Car}    car
+ * @param {string} legKey "hin" oder "rueck"
+ * @returns {string} HTML für #pickerList
+ */
+function buildSeatPickerHtml(car, legKey) {
+  const leg = LEGS.find((l) => l.key === legKey);
+  if (!leg) return "";
+  const candidates = sortedByName(
+    state.people.filter((p) => p[leg.carField] !== car.id)
+  );
+  if (candidates.length === 0) {
+    return `<div class="combo-empty">Alle Personen sitzen bereits in diesem Auto.</div>`;
+  }
+  return candidates
+    .map((person) => {
+      // Wer DIESE Richtung eines anderen Autos fährt, kann hier nicht sitzen.
+      const drivenCar = carDrivenBy(person, legKey);
+      const driverBlock = drivenCar && drivenCar.id !== car.id
+        ? `fährt ${drivenCar.name.split("–")[0].trim()}`
+        : null;
+      const reason = driverBlock || carLegDisableReason(car, legKey, person);
+      // Aktueller Sitzplatz als Hinweis (Umzug ist erlaubt).
+      const currentCar = state.cars.find((c) => c.id === person[leg.carField]);
+      const note = reason
+        ? ` <span class="picker-note">(${escapeHtml(reason)})</span>`
+        : isOevValue(person[leg.carField])
+          ? ` <span class="picker-note">(🚆 ÖV)</span>`
+          : currentCar
+            ? ` <span class="picker-note">(sitzt in ${escapeHtml(currentCar.name.split("–")[0].trim())})</span>`
+            : "";
+      return `<button type="button" class="combo-option" data-pick-person="${escapeHtml(person.id)}"
+          ${reason ? "disabled" : ""}>${escapeHtml(person.name)}${note}</button>`;
+    })
+    .join("");
+}
+
+/**
+ * Liste der Zuteilungs-Möglichkeiten für `person` auf der Richtung `legKey`:
+ * keine Zuteilung, ÖV und alle Autos. Die aktuelle Wahl ist markiert und
+ * bleibt wählbar; unpassende Autos sind deaktiviert mit Grund.
+ * @param {Person} person
+ * @param {string} legKey "hin" oder "rueck"
+ * @returns {string} HTML für #pickerList
+ */
+function buildCarPickerHtml(person, legKey) {
+  const leg = LEGS.find((l) => l.key === legKey);
+  if (!leg) return "";
+  const currentValue = person[leg.carField];
+  const drivenCar = carDrivenBy(person, legKey);
+
+  const rows = [];
+  rows.push(`<button type="button" class="combo-option" data-pick-car="">– keine Zuteilung –${
+    !currentValue ? " ✓" : ""}</button>`);
+  const oevBlocked = Boolean(drivenCar);
+  rows.push(`<button type="button" class="combo-option" data-pick-car="${OEV_VALUE}" ${oevBlocked ? "disabled" : ""}>🚆 ${escapeHtml(OEV_LABEL)}${
+    isOevValue(currentValue) ? " ✓" : ""}${oevBlocked ? ` <span class="picker-note">(fährt selbst)</span>` : ""}</button>`);
+
+  for (const car of sortedByName(state.cars)) {
+    const isCurrent = currentValue === car.id;
+    const driverBlock = drivenCar && drivenCar.id !== car.id
+      ? `fährt ${drivenCar.name.split("–")[0].trim()}`
+      : null;
+    const reason = driverBlock || carLegDisableReason(car, legKey, person);
+    // Die aktuelle Zuteilung bleibt wählbar (bestehende Konvention).
+    const disabled = reason && !isCurrent;
+    rows.push(`<button type="button" class="combo-option" data-pick-car="${escapeHtml(car.id)}"
+        ${disabled ? "disabled" : ""}>${escapeHtml(car.name)}${isCurrent ? " ✓" : ""}${
+        reason ? ` <span class="picker-note">(${escapeHtml(reason)})</span>` : ""}</button>`);
+  }
+  return rows.join("");
+}
+
 /** Aktualisiert alle Bereiche der Seite. */
 function renderEverything() {
   renderCarDropdowns();
   renderCarList();
   renderPersonList();
   renderTimeline();
+  renderTripsView();
   renderCapacityBar();
   renderProblemPanel();
 }

@@ -480,3 +480,133 @@ test("ÖV: die Personen-Liste zeigt einen ÖV-Chip mit 'entfernen' statt eines A
   assert.match(html, /chip oev/);
   assert.match(html, /assignPersonToCarLeg\('p1', 'hin', ''\)/);
 });
+
+// ---------------------------------------------------------------------
+//  Fahrten-Kartenansicht (Runde 17): renderTripsView
+// ---------------------------------------------------------------------
+
+function seedTripsPlan(ctx) {
+  ctx.state.cars = [
+    { id: "c1", name: "Anna – Bus", totalSeats: 3, availableFrom: "2026-07-10", availableTo: "2026-07-20", driverHin: "Dora", driverRueck: "Dora" },
+  ];
+  ctx.state.people = [
+    { id: "d", name: "Dora", travelFrom: "2026-07-12", travelTo: "2026-07-18", carIdHin: "c1", carIdRueck: "c1", canDrive: true, ownerToken: "" },
+    { id: "p1", name: "Berta", travelFrom: "2026-07-12", travelTo: "2026-07-18", carIdHin: "c1", carIdRueck: null, ownerToken: "tok-berta" },
+  ];
+}
+
+test("renderTripsView: Karten je Richtung mit Fahrer:in, Personen und freien Plätzen", () => {
+  const { ctx, document } = createApp();
+  seedTripsPlan(ctx);
+  ctx.renderTripsView();
+  const html = document.querySelector("#tripsBody").innerHTML;
+  assert.match(html, /Hinfahrt/);
+  assert.match(html, /Rückfahrt/);
+  assert.match(html, /Anna – Bus/);
+  assert.match(html, /Fahrer:in: Dora/);
+  assert.match(html, /data-person-id="p1"/);
+  // Hinfahrt: 3 Plätze, Dora + Berta belegt → 1 frei; Rückfahrt: nur Dora → 2 frei.
+  const freeSeats = (html.match(/class="seat free"/g) || []).length;
+  assert.equal(freeSeats, 3);
+  assert.match(html, /fährt am 12\.07\./);
+  // Berta ist auf der Rückfahrt offen.
+  assert.match(html, /Nicht zugeteilt \(1\)/);
+  assert.match(html, /class="trip-person open[^"]*"[\s\S]*?data-person-id="p1" data-leg-key="rueck"/);
+});
+
+test("renderTripsView: eigene Person markiert die Karte als 'mine' und pinnt sie nach oben", () => {
+  const { ctx, document } = createApp();
+  seedTripsPlan(ctx);
+  ctx.state.cars.push({ id: "c0", name: "AAA – Kombi", totalSeats: 2, availableFrom: "2026-07-10", availableTo: "2026-07-20", driverHin: "", driverRueck: "" });
+  ctx.setMyOwnerToken("tok-berta");
+  ctx.renderTripsView();
+  const html = document.querySelector("#tripsBody").innerHTML;
+  assert.match(html, /trip-card mine/);
+  assert.match(html, /Dein Auto/);
+  // Trotz alphabetisch späterem Namen steht Bertas Auto (Anna – Bus) zuerst.
+  const hinSection = html.split("Rückfahrt")[0];
+  assert.ok(hinSection.indexOf("Anna – Bus") < hinSection.indexOf("AAA – Kombi"));
+  // Berta selbst ist als "me" hervorgehoben.
+  assert.match(html, /trip-person me[^"]*"[\s\S]*?data-person-id="p1"/);
+});
+
+test("renderTripsView: leerer Zustand zeigt Hinweis", () => {
+  const { ctx, document } = createApp();
+  ctx.state.cars = [];
+  ctx.state.people = [];
+  ctx.renderTripsView();
+  assert.match(document.querySelector("#tripsBody").innerHTML, /Noch keine Fahrten/);
+});
+
+test("renderTripsView: ÖV-Reisende erscheinen im ÖV-Block, nicht als offen", () => {
+  const { ctx, document } = createApp();
+  seedTripsPlan(ctx);
+  ctx.state.people.push({ id: "p2", name: "Carla", travelFrom: "2026-07-12", travelTo: "2026-07-18", carIdHin: "oev", carIdRueck: "oev", ownerToken: "" });
+  ctx.renderTripsView();
+  const html = document.querySelector("#tripsBody").innerHTML;
+  assert.match(html, /Mit dem ÖV/);
+  assert.match(html, /Carla/);
+  // Carla ist versorgt – nur Berta (Rückfahrt) bleibt offen.
+  assert.match(html, /Nicht zugeteilt \(1\)/);
+});
+
+// ---------------------------------------------------------------------
+//  Zuteilungs-Auswahl (Runde 17): buildSeatPickerHtml / buildCarPickerHtml
+// ---------------------------------------------------------------------
+
+function seedPickerPlan(ctx) {
+  ctx.state.cars = [
+    { id: "c1", name: "Anna – Bus", totalSeats: 2, availableFrom: "2026-07-10", availableTo: "2026-07-20", driverHin: "Dora", driverRueck: "Dora" },
+    { id: "c2", name: "Zoe – Kombi", totalSeats: 4, availableFrom: "2026-07-10", availableTo: "2026-07-20", driverHin: "Zoe", driverRueck: "Zoe" },
+  ];
+  ctx.state.people = [
+    { id: "d", name: "Dora", travelFrom: "2026-07-12", travelTo: "2026-07-18", carIdHin: "c1", carIdRueck: "c1", canDrive: true },
+    { id: "z", name: "Zoe", travelFrom: "2026-07-12", travelTo: "2026-07-18", carIdHin: "c2", carIdRueck: "c2", canDrive: true },
+    { id: "a", name: "Anna", travelFrom: "2026-07-13", travelTo: "2026-07-18", carIdHin: null, carIdRueck: null },
+    { id: "b", name: "Berta", travelFrom: "2026-07-12", travelTo: "2026-07-18", carIdHin: "oev", carIdRueck: null },
+  ];
+}
+
+test("buildSeatPickerHtml: Gründe deaktivieren, Hinweise für ÖV/anderes Auto, Fahrer:innen anderer Autos gesperrt", () => {
+  const { ctx } = createApp();
+  seedPickerPlan(ctx);
+  const html = ctx.buildSeatPickerHtml(ctx.state.cars[0], "hin");
+  // Dora sitzt schon in c1 → taucht nicht auf.
+  assert.ok(!html.includes('data-pick-person="d"'));
+  // Anna reist am 13., c1 fährt (Dora) am 12. → deaktiviert mit Fahrttag-Grund.
+  assert.match(html, /data-pick-person="a"[\s\S]*?disabled[\s\S]*?fährt am 12\.07\./);
+  // Berta (ÖV) ist wählbar mit ÖV-Hinweis.
+  assert.match(html, /data-pick-person="b"\n\s*>Berta[\s\S]*?ÖV/);
+  assert.ok(!/data-pick-person="b"[^>]*disabled/.test(html));
+  // Zoe fährt c2 auf der Hinfahrt → in c1 gesperrt.
+  assert.match(html, /data-pick-person="z"[\s\S]*?disabled[\s\S]*?fährt Zoe/);
+});
+
+test("buildCarPickerHtml: aktuelle Wahl markiert und wählbar, ÖV vorhanden, volle Autos deaktiviert", () => {
+  const { ctx } = createApp();
+  seedPickerPlan(ctx);
+  // Berta auf c1-Rückfahrt setzen und c1 damit voll machen (2 Plätze: Dora+Berta).
+  ctx.state.people.find((p) => p.id === "b").carIdRueck = "c1";
+  const berta = ctx.state.people.find((p) => p.id === "b");
+  const html = ctx.buildCarPickerHtml(berta, "rueck");
+  // "keine Zuteilung" und ÖV stehen zur Wahl.
+  assert.match(html, /data-pick-car=""/);
+  assert.match(html, /data-pick-car="oev"/);
+  // Aktuelle Wahl (c1) markiert (✓) und trotz "voll" NICHT deaktiviert.
+  assert.match(html, /data-pick-car="c1"\n\s*>Anna – Bus ✓/);
+  assert.ok(!/data-pick-car="c1"[^>]*disabled/.test(html));
+  // c2 hat Platz und passenden Fahrttag (Zoe reist am 18.) → wählbar.
+  assert.ok(!/data-pick-car="c2"[^>]*disabled/.test(html));
+});
+
+test("buildCarPickerHtml: Fahrer:in ist auf ihrer Richtung überall sonst gesperrt (inkl. ÖV)", () => {
+  const { ctx } = createApp();
+  seedPickerPlan(ctx);
+  const zoe = ctx.state.people.find((p) => p.id === "z");
+  const html = ctx.buildCarPickerHtml(zoe, "hin");
+  // Eigenes Auto wählbar; fremdes Auto und ÖV gesperrt ("fährt selbst").
+  assert.ok(!/data-pick-car="c2"[^>]*disabled/.test(html));
+  assert.match(html, /data-pick-car="c1"[\s\S]*?disabled/);
+  assert.match(html, /data-pick-car="oev" disabled/);
+  assert.match(html, /fährt selbst/);
+});
